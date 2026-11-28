@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: # Permite rodar manualmente pela aba Actions
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,6 +19,11 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
+    # Este passo baixa o Gradle oficial e cria o arquivo gradlew automaticamente
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v3
+
+    # Agora que o gradlew existe, damos permissão e compilamos
     - name: Change wrapper permissions
       run: chmod +x ./gradlew
 
