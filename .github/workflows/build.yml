@@ -19,17 +19,23 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    # Este passo baixa o Gradle oficial e cria o arquivo gradlew automaticamente
+    # 1. Instala o Gradle no ambiente do runner
     - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v3
+      uses: gradle/actions/setup-gradle@v4
 
-    # Agora que o gradlew existe, damos permissão e compilamos
+    # 2. Gera o arquivo gradlew e a pasta gradle/wrapper automaticamente
+    - name: Generate Gradle Wrapper
+      run: gradle wrapper
+
+    # 3. Dá permissão de execução ao script recém-criado
     - name: Change wrapper permissions
       run: chmod +x ./gradlew
 
+    # 4. Compila o APK de debug
     - name: Build Debug APK
       run: ./gradlew assembleDebug
 
+    # 5. Salva o APK como artefato para download
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
