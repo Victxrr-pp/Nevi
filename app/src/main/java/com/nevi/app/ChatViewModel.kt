@@ -1,32 +1,57 @@
 package com.nevi.app
 
-import android.content.Context
+import android.app.Application
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nevi.app.data.AppDatabase
+import com.nevi.app.data.MessageEntity
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-class ChatViewModel : ViewModel() {
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
     
-    val messages = mutableStateListOf(
-        Message("assistant", "Olá, eu sou o Nevi. Como posso ajudar você hoje?")
-    )
+    private val db = AppDatabase.getDatabase(application)
+    private val dao = db.messageDao()
 
+    // Lista que a tela observa
+    val messages = mutableStateListOf<Message>()
     var isLoading = mutableStateOf(false)
         private set
 
-    fun sendMessage(userText: String, context: Context) {
+    init {
+        // Carrega o histórico do banco assim que o app abre
+        viewModelScope.launch {
+            dao.getAllMessages().collectLatest { entities ->
+                messages.clear()
+                if (entities.isEmpty()) {
+                    // Se for a primeira vez, adiciona a saudação (mas não salva no banco ainda)
+                    messages.add(Message("assistant", "Olá, eu sou o Nevi. Como posso ajudar você hoje?"))
+                } else {
+                    // Mapeia as entidades do banco para o modelo da UI
+                    messages.addAll(entities.map { Message(it.role, it.content) })
+                }
+            }
+        }
+    }
+
+    fun sendMessage(userText: String, context: android.content.Context) {
         if (userText.isBlank()) return
         
         val apiKey = KeyManager.getApiKey(context)?.trim()
-        
         if (apiKey.isNullOrBlank()) {
             messages.add(Message("assistant", "Você esqueceu de me dar a chave da API nas configurações."))
             return
         }
 
-        messages.add(Message("user", userText))
+        val userEntity = MessageEntity(role = "user", content = userText)
+        
+        // Salva a mensagem do usuário no banco
+        viewModelScope.launch {
+            dao.insertMessage(userEntity)
+        }
+        
         isLoading.value = true
 
         viewModelScope.launch {
@@ -37,9 +62,8 @@ class ChatViewModel : ViewModel() {
                     Não seja subserviente, seja um amigo petulante.
                 """.trimIndent())
                 
-                val conversation = listOf(systemPrompt) + messages.dropLast(1)
-                
-                // MODELO ATUALIZADO PARA UM VÁLIDO NA GROQ
+                // Pega o histórico atual da memória + a nova mensagem
+                val conversation = listOf(systemPrompt) + messages + Message("user", userText)
                 val request = ChatRequest("openai/gpt-oss-20b", conversation)
                 
                 val response = RetrofitClient.service.chat(
@@ -49,7 +73,8 @@ class ChatViewModel : ViewModel() {
                 
                 val reply = response.choices.firstOrNull()?.message
                 if (reply != null) {
-                    messages.add(reply)
+                    // Salva a resposta da IA no banco
+                    dao.insertMessage(MessageEntity(role = "assistant", content = reply.content))
                 } else {
                     messages.add(Message("assistant", "A nuvem me deixou no vácuo. Tenta de novo."))
                 }
