@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nevi.app.data.AppDatabase
+import com.nevi.app.data.ConversationEntity
 import com.nevi.app.data.MessageEntity
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -13,30 +14,68 @@ import kotlinx.coroutines.launch
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
     
     private val db = AppDatabase.getDatabase(application)
-    private val dao = db.messageDao()
+    private val msgDao = db.messageDao()
+    private val convDao = db.conversationDao()
 
-    // Lista que a tela observa
     val messages = mutableStateListOf<Message>()
+    val conversations = mutableStateListOf<ConversationEntity>()
+    
+    var currentChatId = mutableStateOf<Long?>(null)
+        private set
+        
     var isLoading = mutableStateOf(false)
         private set
 
     init {
-        // Carrega o histórico do banco assim que o app abre
+        // Carrega a lista de conversas
         viewModelScope.launch {
-            dao.getAllMessages().collectLatest { entities ->
+            convDao.getAllConversations().collectLatest { entities ->
+                conversations.clear()
+                conversations.addAll(entities)
+                
+                // Se não tem nenhum chat, cria um novo
+                if (conversations.isEmpty()) {
+                    createNewChat()
+                } else if (currentChatId.value == null) {
+                    // Se já tem chats mas nenhum selecionado, seleciona o primeiro
+                    selectChat(conversations.first().id)
+                }
+            }
+        }
+    }
+
+    fun createNewChat() {
+        viewModelScope.launch {
+            val newChatId = convDao.insertConversation(ConversationEntity(title = "Novo Chat"))
+            selectChat(newChatId)
+        }
+    }
+
+    fun selectChat(chatId: Long) {
+        currentChatId.value = chatId
+        viewModelScope.launch {
+            msgDao.getMessagesForConversation(chatId).collectLatest { entities ->
                 messages.clear()
                 if (entities.isEmpty()) {
-                    // Se for a primeira vez, adiciona a saudação (mas não salva no banco ainda)
                     messages.add(Message("assistant", "Olá, eu sou o Nevi. Como posso ajudar você hoje?"))
                 } else {
-                    // Mapeia as entidades do banco para o modelo da UI
                     messages.addAll(entities.map { Message(it.role, it.content) })
                 }
             }
         }
     }
 
+    fun clearAllMemory() {
+        viewModelScope.launch {
+            msgDao.clearAll()
+            convDao.deleteAllConversations()
+            currentChatId.value = null
+            createNewChat()
+        }
+    }
+
     fun sendMessage(userText: String, context: android.content.Context) {
+        val chatId = currentChatId.value ?: return
         if (userText.isBlank()) return
         
         val apiKey = KeyManager.getApiKey(context)?.trim()
@@ -45,11 +84,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val userEntity = MessageEntity(role = "user", content = userText)
-        
-        // Salva a mensagem do usuário no banco
+        // Salva sua mensagem
         viewModelScope.launch {
-            dao.insertMessage(userEntity)
+            msgDao.insertMessage(MessageEntity(conversationId = chatId, role = "user", content = userText))
         }
         
         isLoading.value = true
@@ -62,7 +99,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     Não seja subserviente, seja um amigo petulante.
                 """.trimIndent())
                 
-                // Pega o histórico atual da memória + a nova mensagem
                 val conversation = listOf(systemPrompt) + messages + Message("user", userText)
                 val request = ChatRequest("openai/gpt-oss-20b", conversation)
                 
@@ -73,8 +109,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 
                 val reply = response.choices.firstOrNull()?.message
                 if (reply != null) {
-                    // Salva a resposta da IA no banco
-                    dao.insertMessage(MessageEntity(role = "assistant", content = reply.content))
+                    // Salva a resposta da IA
+                    msgDao.insertMessage(MessageEntity(conversationId = chatId, role = "assistant", content = reply.content))
                 } else {
                     messages.add(Message("assistant", "A nuvem me deixou no vácuo. Tenta de novo."))
                 }
