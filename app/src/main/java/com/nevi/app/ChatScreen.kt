@@ -1,5 +1,7 @@
 package com.nevi.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,13 +10,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +62,6 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         modifier = Modifier.padding(16.dp)
                     )
                     
-                    // Botão de Novo Chat
                     TextButton(
                         onClick = {
                             viewModel.createNewChat()
@@ -65,14 +69,13 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Novo Chat", tint = NeviCyan)
+                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Novo Chat", tint = NeviCyan)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Novo Chat", color = NeviCyan, fontSize = 16.sp)
                     }
 
                     Divider(color = NeviGray, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
-                    // Lista de Chats
                     LazyColumn {
                         items(conversations) { chat ->
                             val isSelected = viewModel.currentChatId.value == chat.id
@@ -101,53 +104,84 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // TopBar (Menu esquerdo, Configurações direita)
+                // TopBar Moderna
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(Icons.Default.Menu, contentDescription = "Menu", tint = NeviNeonGreen)
+                        Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = NeviNeonGreen)
                     }
                     IconButton(onClick = { showSettings = true }) {
-                        Text("⚙️", fontSize = 24.sp)
+                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = NeviTextSecondary)
                     }
                 }
 
+                // Esfera Animada (Pulsante)
+                val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+                val scale by infiniteTransition.animateFloat(
+                    initialValue = 1f,
+                    targetValue = 1.05f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1500, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ), label = "scale"
+                )
+                val alpha by infiniteTransition.animateFloat(
+                    initialValue = 0.5f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1500, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ), label = "alpha"
+                )
+
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(90.dp)
+                        .scale(scale)
                         .clip(CircleShape)
-                        .background(Brush.radialGradient(colors = listOf(NeviCyan.copy(alpha = 0.5f), NeviNeonGreen, NeviDarkBackground))),
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(NeviCyan.copy(alpha = alpha * 0.5f), NeviNeonGreen, NeviDarkBackground)
+                            )
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("N", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text("N", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                // Lista de Mensagens Animada
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(messages) { msg ->
                         val isUser = msg.role == "user"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+                        AnimatedVisibility(
+                            visible = true,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
                         ) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = if (isUser) NeviNeonGreen.copy(alpha=0.2f) else NeviGray),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth(0.85f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
                             ) {
-                                Text(
-                                    text = msg.content,
-                                    color = NeviTextPrimary,
-                                    modifier = Modifier.padding(16.dp),
-                                    fontSize = 16.sp
-                                )
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = if (isUser) NeviNeonGreen.copy(alpha=0.2f) else NeviGray),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(0.85f)
+                                ) {
+                                    Text(
+                                        text = msg.content,
+                                        color = NeviTextPrimary,
+                                        modifier = Modifier.padding(16.dp),
+                                        fontSize = 16.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -157,6 +191,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     CircularProgressIndicator(color = NeviNeonGreen, modifier = Modifier.padding(8.dp))
                 }
 
+                // Área de digitação com ícone moderno
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -188,7 +223,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         contentPadding = PaddingValues(0.dp),
                         enabled = !isLoading
                     ) {
-                        Text("➤", color = NeviDarkBackground, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Icon(Icons.Filled.Send, contentDescription = "Enviar", tint = NeviDarkBackground)
                     }
                 }
             }
