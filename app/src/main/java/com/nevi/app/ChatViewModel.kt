@@ -56,7 +56,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (entities.isEmpty()) {
                     messages.add(Message("assistant", "Olá, eu sou o Nevi. Como posso ajudar você hoje?"))
                 } else {
-                    messages.addAll(entities.map { Message(it.role, it.content) }))
+                    messages.addAll(entities.map { Message(it.role, it.content) })
                 }
             }
         }
@@ -81,7 +81,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Verifica se é a primeira mensagem do chat para gerar o título
         val isFirstMessage = messages.none { it.role == "user" }
 
         viewModelScope.launch {
@@ -126,7 +125,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // NOVO: Função isolada para gerar o título sem travar o chat
     private fun generateChatTitle(chatId: Long, firstMessage: String, apiKey: String) {
         viewModelScope.launch {
             try {
