@@ -36,7 +36,7 @@ class ChatViewModel : ViewModel() {
                 """.trimIndent())
                 
                 val conversation = listOf(systemPrompt) + messages.dropLast(1)
-                val request = ChatRequest("llama3-70b-8192", conversation)
+                val request = ChatRequest("llama-3.3-70b-versatile", conversation)
                 
                 val response = RetrofitClient.service.chat(
                     auth = "Bearer $apiKey",
