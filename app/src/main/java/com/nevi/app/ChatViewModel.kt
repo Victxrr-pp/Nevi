@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.nevi.app.data.AppDatabase
 import com.nevi.app.data.ConversationEntity
 import com.nevi.app.data.MessageEntity
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -26,12 +27,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var isLoading = mutableStateOf(false)
         private set
 
+    // Variável para controlar o "ouvinte" do banco de dados e evitar bugs
+    private var messagesJob: Job? = null
+
     init {
         viewModelScope.launch {
             convDao.getAllConversations().collectLatest { entities ->
                 conversations.clear()
                 conversations.addAll(entities)
                 
+                // Só cria ou seleciona se não houver nenhum chat selecionado
                 if (conversations.isEmpty()) {
                     createNewChat()
                 } else if (currentChatId.value == null) {
@@ -50,7 +55,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectChat(chatId: Long) {
         currentChatId.value = chatId
-        viewModelScope.launch {
+        
+        // CANCELA o ouvinte anterior para não haver conflito de mensagens
+        messagesJob?.cancel() 
+        
+        messagesJob = viewModelScope.launch {
             msgDao.getMessagesForConversation(chatId).collectLatest { entities ->
                 messages.clear()
                 if (entities.isEmpty()) {
@@ -139,7 +148,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     convDao.updateTitle(chatId, title)
                 }
             } catch (e: Exception) {
-                // Se der erro ao gerar o título, ele apenas continua como "Novo Chat"
+                // Se falhar, mantém "Novo Chat"
             }
         }
     }
