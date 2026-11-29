@@ -31,7 +31,6 @@ fun ChatScreen() {
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Espaçador do topo
         Spacer(modifier = Modifier.height(32.dp))
 
         // O Mascote (Esfera Brilhante)
@@ -86,11 +85,13 @@ fun ChatScreen() {
                 onValueChange = { inputText = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Digite algo...", color = NeviTextSecondary) },
-                colors = TextFieldDefaults.outlinedTextFieldColors(
+                colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NeviNeonGreen,
                     unfocusedBorderColor = NeviGray,
                     focusedTextColor = NeviTextPrimary,
-                    unfocusedTextColor = NeviTextPrimary
+                    unfocusedTextColor = NeviTextPrimary,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent
                 ),
                 shape = RoundedCornerShape(24.dp)
             )
@@ -100,11 +101,12 @@ fun ChatScreen() {
                     if (inputText.isNotBlank()) {
                         messages = messages + "Você: $inputText"
                         inputText = ""
-                        // Aqui no futuro conectaremos a API
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
-                shape = CircleShape
+                shape = CircleShape,
+                modifier = Modifier.size(56.dp),
+                contentPadding = PaddingValues(0.dp)
             ) {
                 Text("➤", color = NeviDarkBackground, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
