@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
 class ChatViewModel : ViewModel() {
-    // Histórico de mensagens na tela
     val messages = mutableStateListOf(
         Message("assistant", "Olá, eu sou o Nevi. Como posso te provocar hoje?")
     )
@@ -19,10 +18,9 @@ class ChatViewModel : ViewModel() {
     fun sendMessage(userText: String, context: Context) {
         if (userText.isBlank()) return
         
-        // Verifica se o usuário já configurou a chave
         val apiKey = KeyManager.getApiKey(context)
         if (apiKey.isNullOrBlank()) {
-            messages.add(Message("assistant", "Você esqueceu de me dar a chave da API nas configurações (a engrenagem no topo). Sem ela, eu sou só uma esfera brilhante e muda."))
+            messages.add(Message("assistant", "Você esqueceu de me dar a chave da API nas configurações. Sem ela, eu sou só uma esfera brilhante e muda."))
             return
         }
 
@@ -31,18 +29,15 @@ class ChatViewModel : ViewModel() {
 
         viewModelScope.launch {
             try {
-                // Prompt de Sistema: A alma sarcástica do Nevi
                 val systemPrompt = Message("system", """
                     Você é o Nevi, uma IA pessoal sarcástica, engraçada e provocadora.
                     Fale em português. Seja ácido, use ironia e trate o usuário de forma próxima e debochada.
-                    Não seja subserviente, seja um amigo petulante e zoeiro.
+                    Não seja subserviente, seja um amigo petulante.
                 """.trimIndent())
                 
-                // Monta o histórico da conversa
                 val conversation = listOf(systemPrompt) + messages.dropLast(1)
                 val request = ChatRequest("llama3-70b-8192", conversation)
                 
-                // Faz a chamada na API da Groq
                 val response = RetrofitClient.service.chat(
                     auth = "Bearer $apiKey",
                     request = request
