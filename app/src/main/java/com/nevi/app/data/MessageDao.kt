@@ -7,12 +7,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM messages ORDER BY timestamp ASC")
-    fun getAllMessages(): Flow<List<MessageEntity>>
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC")
+    fun getMessagesForConversation(conversationId: Long): Flow<List<MessageEntity>>
 
     @Insert
     suspend fun insertMessage(message: MessageEntity)
-    
+
     @Query("DELETE FROM messages")
     suspend fun clearAll()
 }
