@@ -13,6 +13,10 @@ interface ConversationDao {
     @Insert
     suspend fun insertConversation(conversation: ConversationEntity): Long
 
+    // NOVO: Função para atualizar o título
+    @Query("UPDATE conversations SET title = :newTitle WHERE id = :chatId")
+    suspend fun updateTitle(chatId: Long, newTitle: String)
+
     @Query("DELETE FROM conversations")
     suspend fun deleteAllConversations()
 }
