@@ -3,6 +3,9 @@ package com.nevi.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,16 +31,23 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = NeviNeonGreen)
+            }
+            Text(
+                text = "Configurações",
+                color = NeviNeonGreen,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+        
         Spacer(modifier = Modifier.height(32.dp))
-        
-        Text(
-            text = "Configurações",
-            color = NeviNeonGreen,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
-        )
-        
-        Spacer(modifier = Modifier.height(24.dp))
         
         Text(
             text = "Insira sua chave da Groq (é gratuita).",
@@ -80,20 +90,15 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // BOTÃO DE ESQUECER TUDO (Opção 3)
         Button(
             onClick = { showConfirmDialog = true },
             modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B0000)), // Vermelho escuro
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B0000)),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Esquecer Tudo (Apagar Memória)", color = Color.White, fontSize = 16.sp)
-        }
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        TextButton(onClick = onBack) {
-            Text("Voltar para o Chat", color = NeviCyan)
+            Icon(Icons.Outlined.DeleteForever, contentDescription = "Esquecer", tint = Color.White)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Esquecer Tudo", color = Color.White, fontSize = 16.sp)
         }
     }
 
