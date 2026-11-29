@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nevi.app.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,7 +105,6 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // TopBar Moderna
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -118,53 +118,22 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     }
                 }
 
-                // Esfera Animada (Pulsante)
-                val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-                val scale by infiniteTransition.animateFloat(
-                    initialValue = 1f,
-                    targetValue = 1.05f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1500, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ), label = "scale"
-                )
-                val alpha by infiniteTransition.animateFloat(
-                    initialValue = 0.5f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1500, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ), label = "alpha"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(90.dp)
-                        .scale(scale)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(NeviCyan.copy(alpha = alpha * 0.5f), NeviNeonGreen, NeviDarkBackground)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("N", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                }
+                // LOGO COM EFEITO GLITCH (N -> V -> N)
+                GlitchLogo()
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Lista de Mensagens Animada
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(messages) { msg ->
                         val isUser = msg.role == "user"
+                        
+                        // ANIMAÇÃO ESTILO WHATSAPP (Desliza e aparece)
                         AnimatedVisibility(
                             visible = true,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
+                            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn()
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -172,7 +141,12 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             ) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = if (isUser) NeviNeonGreen.copy(alpha=0.2f) else NeviGray),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(
+                                        topStart = 16.dp,
+                                        topEnd = 16.dp,
+                                        bottomStart = if (isUser) 16.dp else 4.dp,
+                                        bottomEnd = if (isUser) 4.dp else 16.dp
+                                    ),
                                     modifier = Modifier.fillMaxWidth(0.85f)
                                 ) {
                                     Text(
@@ -185,13 +159,15 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             }
                         }
                     }
-                }
-                
-                if (isLoading) {
-                    CircularProgressIndicator(color = NeviNeonGreen, modifier = Modifier.padding(8.dp))
+                    
+                    // INDICADOR DE DIGITANDO (3 PONTINHOS)
+                    if (isLoading) {
+                        item {
+                            TypingIndicator()
+                        }
+                    }
                 }
 
-                // Área de digitação com ícone moderno
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -228,5 +204,84 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 }
             }
         }
+    }
+}
+
+// COMPONENTE DO LOGO ANIMADO (N -> V -> N)
+@Composable
+fun GlitchLogo() {
+    var isGlitch by remember { mutableStateOf(false) }
+    var showV by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(4000) // Espera 4 segundos
+            isGlitch = true
+            delay(150) // Duração do glitch
+            showV = true
+            delay(1500) // Tempo mostrando V
+            showV = false
+            isGlitch = true
+            delay(150) // Duração do glitch voltando pro N
+            isGlitch = false
+        }
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (isGlitch) 1.1f else 1f,
+        animationSpec = tween(100), label = "glitch_scale"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(90.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(NeviCyan.copy(alpha = 0.5f), NeviNeonGreen, NeviDarkBackground)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (showV) "V" else "N",
+            color = if (isGlitch) NeviCyan else Color.White,
+            fontSize = 36.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+// COMPONENTE DE DIGITAÇÃO (3 PONTINHOS)
+@Composable
+fun TypingIndicator() {
+    Row(
+        modifier = Modifier.padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        val transition = rememberInfiniteTransition(label = "typing")
+        val dot1 by transition.animateFloat(
+            initialValue = 0f, targetValue = -10f,
+            animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "dot1"
+        )
+        val dot2 by transition.animateFloat(
+            initialValue = 0f, targetValue = -10f,
+            animationSpec = infiniteRepeatable(tween(500, delayMillis = 150), RepeatMode.Reverse), label = "dot2"
+        )
+        val dot3 by transition.animateFloat(
+            initialValue = 0f, targetValue = -10f,
+            animationSpec = infiniteRepeatable(tween(500, delayMillis = 300), RepeatMode.Reverse), label = "dot3"
+        )
+
+        Box(
+            modifier = Modifier.size(8.dp).offset(y = dot1.dp).background(NeviNeonGreen, CircleShape)
+        )
+        Box(
+            modifier = Modifier.size(8.dp).offset(y = dot2.dp).background(NeviNeonGreen, CircleShape)
+        )
+        Box(
+            modifier = Modifier.size(8.dp).offset(y = dot3.dp).background(NeviNeonGreen, CircleShape)
+        )
     }
 }
