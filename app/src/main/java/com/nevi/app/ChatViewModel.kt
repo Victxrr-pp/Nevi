@@ -27,17 +27,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     init {
-        // Carrega a lista de conversas
         viewModelScope.launch {
             convDao.getAllConversations().collectLatest { entities ->
                 conversations.clear()
                 conversations.addAll(entities)
                 
-                // Se não tem nenhum chat, cria um novo
                 if (conversations.isEmpty()) {
                     createNewChat()
                 } else if (currentChatId.value == null) {
-                    // Se já tem chats mas nenhum selecionado, seleciona o primeiro
                     selectChat(conversations.first().id)
                 }
             }
@@ -59,7 +56,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (entities.isEmpty()) {
                     messages.add(Message("assistant", "Olá, eu sou o Nevi. Como posso ajudar você hoje?"))
                 } else {
-                    messages.addAll(entities.map { Message(it.role, it.content) })
+                    messages.addAll(entities.map { Message(it.role, it.content) }))
                 }
             }
         }
@@ -84,9 +81,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Salva sua mensagem
+        // Verifica se é a primeira mensagem do chat para gerar o título
+        val isFirstMessage = messages.none { it.role == "user" }
+
         viewModelScope.launch {
             msgDao.insertMessage(MessageEntity(conversationId = chatId, role = "user", content = userText))
+            if (isFirstMessage) {
+                generateChatTitle(chatId, userText, apiKey)
+            }
         }
         
         isLoading.value = true
@@ -109,7 +111,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 
                 val reply = response.choices.firstOrNull()?.message
                 if (reply != null) {
-                    // Salva a resposta da IA
                     msgDao.insertMessage(MessageEntity(conversationId = chatId, role = "assistant", content = reply.content))
                 } else {
                     messages.add(Message("assistant", "A nuvem me deixou no vácuo. Tenta de novo."))
@@ -121,6 +122,26 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 messages.add(Message("assistant", "Deu erro na conexão: ${e.message}"))
             } finally {
                 isLoading.value = false
+            }
+        }
+    }
+
+    // NOVO: Função isolada para gerar o título sem travar o chat
+    private fun generateChatTitle(chatId: Long, firstMessage: String, apiKey: String) {
+        viewModelScope.launch {
+            try {
+                val prompt = Message("system", "Gere um título curto (máximo 4 palavras) para esta conversa baseada na mensagem do usuário. Responda APENAS com o título, sem aspas, sem pontos finais.")
+                val userMsg = Message("user", firstMessage)
+                val request = ChatRequest("openai/gpt-oss-20b", listOf(prompt, userMsg))
+                
+                val response = RetrofitClient.service.chat("Bearer $apiKey", request)
+                val title = response.choices.firstOrNull()?.message?.content?.trim()
+                
+                if (!title.isNullOrBlank()) {
+                    convDao.updateTitle(chatId, title)
+                }
+            } catch (e: Exception) {
+                // Se der erro ao gerar o título, ele apenas continua como "Novo Chat"
             }
         }
     }
