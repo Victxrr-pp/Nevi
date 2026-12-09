@@ -3,7 +3,6 @@ package com.nevi.app
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,14 +26,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -397,10 +393,11 @@ fun NeviFaceOverlay(emotion: NeviEmotion, modifier: Modifier = Modifier) {
     }
 }
 
-// A ÚNICA ESFERA DO APP: a imagem oficial do Nevi, maior, dinâmica.
-// O rosto aparece desenhado sobre a esfera oficial, e o glitch N -> V
-// buga de verdade: a imagem desloca, duplica em ciano/verde e o V aparece
-// com cópias deslocadas, em ciclos. Toque na esfera para trocar o rosto.
+// A ÚNICA ESFERA DO APP: a Nevi de verdade, desenhada igual ao pôster oficial.
+// Esfera escura e brilhante com anel verde, e o rosto (olhos e boca) nela.
+// NADA de foto do ícone do app por cima: o N só aparece no momento do glitch,
+// quando o rosto some e a letra N buga e vira V, depois o rosto volta.
+// Toque na esfera para trocar o rosto.
 @Composable
 fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
     var glitchStep by remember { mutableStateOf(0) }
@@ -409,9 +406,9 @@ fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
     LaunchedEffect(Unit) {
         while (true) {
             delay(3200)
-            // Ciclo de glitch: desloca, mostra o V, desloca de novo, volta ao N
+            // Ciclo de glitch: o rosto some, o N aparece bugando e vira V, o rosto volta
             glitchStep = 1; delay(120)
-            glitchStep = 2; showV = true; delay(180)
+            glitchStep = 2; showV = true; delay(200)
             glitchStep = 3; delay(120)
             glitchStep = 2; delay(150)
             glitchStep = 1; delay(120)
@@ -430,6 +427,7 @@ fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
         label = "sphere_glitch_scale"
     )
+    val isGlitching = glitchStep != 0
 
     Box(
         modifier = Modifier.size(size + 24.dp),
@@ -459,42 +457,53 @@ fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
                 .clickable { onTap() },
             contentAlignment = Alignment.Center
         ) {
-            // Cópias deslocadas do glitch, em ciano e verde, por cima da imagem
-            if (glitchStep != 0) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(size)
-                        .graphicsLayer { translationX = shiftX - 6f; alpha = 0.55f },
-                    colorFilter = ColorFilter.tint(NeviCyan, BlendMode.Screen)
+            // Esfera escura e brilhante, igual à do pôster
+            Canvas(modifier = Modifier.size(size)) {
+                val w = this.size.width
+                val h = this.size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val r = w / 2f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF2A4A44),
+                            Color(0xFF0B1014),
+                            Color(0xFF050807)
+                        ),
+                        center = Offset(cx, cy * 0.8f),
+                        radius = r
+                    ),
+                    radius = r,
+                    center = Offset(cx, cy)
                 )
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(size)
-                        .graphicsLayer { translationX = shiftX + 6f; alpha = 0.55f },
-                    colorFilter = ColorFilter.tint(NeviNeonGreen, BlendMode.Screen)
+                // Anel da esfera
+                drawOval(
+                    color = NeviNeonGreen.copy(alpha = 0.75f),
+                    topLeft = Offset(cx - r * 1.05f, cy - r * 0.35f),
+                    size = Size(r * 2.1f, r * 0.7f),
+                    style = Stroke(width = w * 0.04f)
+                )
+                // Brilho de vidro no topo
+                drawArc(
+                    color = Color.White.copy(alpha = 0.4f),
+                    startAngle = 200f,
+                    sweepAngle = 80f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r * 0.7f, cy - r * 0.7f),
+                    size = Size(r * 1.4f, r * 1.4f),
+                    style = Stroke(width = w * 0.045f)
                 )
             }
-            // Esfera oficial do Nevi, deslocada no glitch
-            Image(
-                painter = painterResource(id = R.drawable.ic_launcher),
-                contentDescription = "Nevi",
-                modifier = Modifier
-                    .size(size)
-                    .graphicsLayer { translationX = shiftX }
-            )
-            // Rosto desenhado sobre a esfera oficial
-            NeviFaceOverlay(
-                emotion = emotion,
-                modifier = Modifier
-                    .size(size)
-                    .graphicsLayer { translationX = shiftX }
-            )
+            // Rosto sobre a esfera (some durante o glitch, quando a letra aparece)
+            if (!isGlitching) {
+                NeviFaceOverlay(
+                    emotion = emotion,
+                    modifier = Modifier.size(size)
+                )
+            }
             // Linhas de glitch atravessando a esfera
-            if (glitchStep != 0) {
+            if (isGlitching) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -509,38 +518,37 @@ fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
                         .offset(y = 22.dp, x = (-shiftX).dp)
                         .background(Color.White.copy(alpha = 0.7f))
                 )
-            }
-            // No momento do glitch, o N vira V em ciano, com cópias deslocadas
-            if (showV) {
+                // A letra N bugando e virando V, com cópias deslocadas
                 Text(
-                    text = "V",
+                    text = if (showV) "V" else "N",
                     color = NeviCyan.copy(alpha = 0.5f),
                     fontSize = (size.value * 0.42f).sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.graphicsLayer { translationX = -7f }
+                    modifier = Modifier.graphicsLayer { translationX = shiftX - 7f }
                 )
                 Text(
-                    text = "V",
+                    text = if (showV) "V" else "N",
                     color = NeviNeonGreen.copy(alpha = 0.5f),
                     fontSize = (size.value * 0.42f).sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.graphicsLayer { translationX = 7f }
+                    modifier = Modifier.graphicsLayer { translationX = shiftX + 7f }
                 )
                 Text(
-                    text = "V",
+                    text = if (showV) "V" else "N",
                     color = Color.White,
                     fontSize = (size.value * 0.42f).sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.graphicsLayer { translationX = shiftX }
                 )
             }
             // Símbolos extras por cima, conforme a emoção
-            if (emotion == NeviEmotion.DORMINDO) {
+            if (!isGlitching && emotion == NeviEmotion.DORMINDO) {
                 Text("Z", color = NeviCyan, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 16.dp))
             }
-            if (emotion == NeviEmotion.CONFUSA) {
+            if (!isGlitching && emotion == NeviEmotion.CONFUSA) {
                 Text("?", color = NeviCyan, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 16.dp))
             }
-            if (emotion == NeviEmotion.APEGADA) {
+            if (!isGlitching && emotion == NeviEmotion.APEGADA) {
                 Text("♥", color = Color(0xFFFF7A9E), fontSize = 22.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp))
             }
         }
