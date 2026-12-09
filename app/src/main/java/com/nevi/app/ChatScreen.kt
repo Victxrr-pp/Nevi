@@ -2,7 +2,7 @@ package com.nevi.app
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,12 +24,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -41,24 +38,11 @@ import com.nevi.app.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Emoções do mascote, iguais às do pôster oficial do Nevi
-enum class NeviEmotion(val label: String) {
-    FELIZ("Feliz"),
-    BRINCALHONA("Brincalhona"),
-    CONFIANTE("Confiante"),
-    MALANDRA("Malandra"),
-    DORMINDO("Dormindo"),
-    CONFUSA("Confusa"),
-    APEGADA("Apegada"),
-    SURPRESA("Surpresa")
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     var inputText by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
-    var selectedEmotion by remember { mutableStateOf(NeviEmotion.FELIZ) }
 
     val messages = viewModel.messages
     val conversations = viewModel.conversations
@@ -171,15 +155,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     }
                 }
 
-                // A ÚNICA esfera do app: a da parte de cima, maior e dinâmica.
-                // Toque nela para trocar o rosto. Quando está pensando, o rosto vira Confusa.
-                NeviSphere(
-                    emotion = if (isLoading) NeviEmotion.CONFUSA else selectedEmotion,
-                    onTap = {
-                        val all = NeviEmotion.values()
-                        selectedEmotion = all[(selectedEmotion.ordinal + 1) % all.size]
-                    }
-                )
+                // Mascote real: a imagem de referência da Nevi, com pulsação e brilho.
+                NeviMascot()
 
                 // O que a Nevi está pensando em fazer, embaixo da esfera
                 val thinkingText = when {
@@ -206,13 +183,6 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         fontSize = 14.sp
                     )
                 }
-
-                Text(
-                    text = "Rosto: ${if (isLoading) "Pensando" else selectedEmotion.label} • toque na esfera para trocar",
-                    color = neviTextSecondary(),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -331,104 +301,20 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     }
 }
 
-// ROSTO DO NEVI: só olhos e boca, desenhados POR CIMA da esfera oficial.
-// Não é uma esfera separada: a esfera é a imagem oficial, o rosto só aparece sobre ela.
+// MASCOTE REAL DA NEVI: a imagem de referência (esfera de vidro verde com o N).
+// Nada desenhado em código: só a imagem, com pulsação suave e brilho verde.
 @Composable
-fun NeviFaceOverlay(emotion: NeviEmotion, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = this.size.width
-        val h = this.size.height
-        val cx = w / 2f
-        val cy = h / 2f
-        val r = w / 2f
-        val stroke = w * 0.06f
-        val eyeColor = NeviCyan
-        val faceColor = Color.White
-
-        val eyeY = cy - r * 0.30f
-        val eyeDx = r * 0.36f
-        val eyeR = r * 0.24f
-        val mouthY = cy + r * 0.22f
-
-        when (emotion) {
-            NeviEmotion.FELIZ, NeviEmotion.BRINCALHONA -> {
-                drawArc(eyeColor, 180f, 180f, false, Offset(cx - eyeDx - eyeR, eyeY - eyeR), Size(eyeR * 2f, eyeR * 2f), style = Stroke(width = stroke))
-                drawArc(eyeColor, 180f, 180f, false, Offset(cx + eyeDx - eyeR, eyeY - eyeR), Size(eyeR * 2f, eyeR * 2f), style = Stroke(width = stroke))
-                drawArc(faceColor, 20f, 140f, false, Offset(cx - eyeR * 1.2f, mouthY - eyeR), Size(eyeR * 2.4f, eyeR * 2f), style = Stroke(width = stroke))
-                if (emotion == NeviEmotion.BRINCALHONA) {
-                    drawCircle(Color(0xFFFF7A9E), radius = eyeR * 0.5f, center = Offset(cx, mouthY + eyeR * 0.7f))
-                }
-            }
-            NeviEmotion.CONFIANTE -> {
-                drawLine(eyeColor, Offset(cx - eyeDx - eyeR, eyeY), Offset(cx - eyeDx + eyeR, eyeY), strokeWidth = stroke * 1.4f)
-                drawLine(eyeColor, Offset(cx + eyeDx - eyeR, eyeY), Offset(cx + eyeDx + eyeR, eyeY), strokeWidth = stroke * 1.4f)
-                drawLine(eyeColor, Offset(cx - eyeDx + eyeR, eyeY), Offset(cx + eyeDx - eyeR, eyeY), strokeWidth = stroke * 0.8f)
-                drawArc(faceColor, 200f, 140f, false, Offset(cx - eyeR, mouthY - eyeR * 0.6f), Size(eyeR * 2f, eyeR * 1.4f), style = Stroke(width = stroke))
-            }
-            NeviEmotion.MALANDRA -> {
-                drawLine(eyeColor, Offset(cx - eyeDx - eyeR, eyeY - eyeR * 0.5f), Offset(cx - eyeDx + eyeR, eyeY + eyeR * 0.5f), strokeWidth = stroke)
-                drawLine(eyeColor, Offset(cx + eyeDx + eyeR, eyeY - eyeR * 0.5f), Offset(cx + eyeDx - eyeR, eyeY + eyeR * 0.5f), strokeWidth = stroke)
-                drawArc(faceColor, 200f, 120f, false, Offset(cx - eyeR, mouthY - eyeR * 0.6f), Size(eyeR * 2f, eyeR * 1.4f), style = Stroke(width = stroke))
-            }
-            NeviEmotion.DORMINDO -> {
-                drawArc(eyeColor, 0f, 180f, false, Offset(cx - eyeDx - eyeR, eyeY - eyeR), Size(eyeR * 2f, eyeR * 2f), style = Stroke(width = stroke))
-                drawArc(eyeColor, 0f, 180f, false, Offset(cx + eyeDx - eyeR, eyeY - eyeR), Size(eyeR * 2f, eyeR * 2f), style = Stroke(width = stroke))
-                drawLine(faceColor, Offset(cx - eyeR * 0.6f, mouthY), Offset(cx + eyeR * 0.6f, mouthY), strokeWidth = stroke * 0.8f)
-            }
-            NeviEmotion.CONFUSA -> {
-                drawOval(eyeColor, topLeft = Offset(cx - eyeDx - eyeR * 0.55f, eyeY - eyeR * 0.85f), size = Size(eyeR * 1.1f, eyeR * 1.7f))
-                drawOval(eyeColor, topLeft = Offset(cx + eyeDx - eyeR * 0.55f, eyeY - eyeR * 0.85f), size = Size(eyeR * 1.1f, eyeR * 1.7f))
-                drawCircle(faceColor, radius = eyeR * 0.4f, center = Offset(cx, mouthY), style = Stroke(width = stroke * 0.8f))
-            }
-            NeviEmotion.APEGADA -> {
-                drawCircle(Color(0xFFFF7A9E), radius = eyeR * 0.75f, center = Offset(cx - eyeDx, eyeY))
-                drawCircle(Color(0xFFFF7A9E), radius = eyeR * 0.75f, center = Offset(cx + eyeDx, eyeY))
-                drawArc(faceColor, 20f, 140f, false, Offset(cx - eyeR * 1.2f, mouthY - eyeR), Size(eyeR * 2.4f, eyeR * 2f), style = Stroke(width = stroke))
-            }
-            NeviEmotion.SURPRESA -> {
-                drawOval(eyeColor, topLeft = Offset(cx - eyeDx - eyeR * 0.6f, eyeY - eyeR * 0.9f), size = Size(eyeR * 1.2f, eyeR * 1.8f))
-                drawOval(eyeColor, topLeft = Offset(cx + eyeDx - eyeR * 0.6f, eyeY - eyeR * 0.9f), size = Size(eyeR * 1.2f, eyeR * 1.8f))
-                drawCircle(faceColor, radius = eyeR * 0.6f, center = Offset(cx, mouthY), style = Stroke(width = stroke))
-            }
-        }
-    }
-}
-
-// A ÚNICA ESFERA DO APP: a Nevi de verdade, desenhada igual ao pôster oficial.
-// Esfera escura e brilhante com anel verde, e o rosto (olhos e boca) nela.
-// NADA de foto do ícone do app por cima: o N só aparece no momento do glitch,
-// quando o rosto some e a letra N buga e vira V, depois o rosto volta.
-// Toque na esfera para trocar o rosto.
-@Composable
-fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
-    var glitchStep by remember { mutableStateOf(0) }
-    var showV by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(3200)
-            // Ciclo de glitch: o rosto some, o N aparece bugando e vira V, o rosto volta
-            glitchStep = 1; delay(120)
-            glitchStep = 2; showV = true; delay(200)
-            glitchStep = 3; delay(120)
-            glitchStep = 2; delay(150)
-            glitchStep = 1; delay(120)
-            showV = false; glitchStep = 0
-        }
-    }
-
-    val shiftX = when (glitchStep) {
-        1 -> -10f
-        2 -> 8f
-        3 -> -6f
-        else -> 0f
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (glitchStep == 0) 1f else 1.06f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
-        label = "sphere_glitch_scale"
+fun NeviMascot(size: Dp = 150.dp) {
+    val transition = rememberInfiniteTransition(label = "nevi_pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "nevi_pulse_scale"
     )
-    val isGlitching = glitchStep != 0
 
     Box(
         modifier = Modifier.size(size + 24.dp),
@@ -449,146 +335,15 @@ fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
                     )
                 )
         )
-        Box(
+        Image(
+            painter = painterResource(id = R.drawable.nevi_mascot),
+            contentDescription = "Nevi",
             modifier = Modifier
                 .size(size)
-                .scale(scale)
+                .scale(pulse)
+                .shadow(24.dp, CircleShape, spotColor = NeviNeonGreen)
                 .clip(CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                .clickable { onTap() },
-            contentAlignment = Alignment.Center
-        ) {
-            // Esfera escura e brilhante, igual à do pôster: vidro no topo,
-            // brilho verde embaixo, e o anel fino e inclinado passando por baixo,
-            // sem cruzar os olhos nem a boca.
-            Canvas(modifier = Modifier.size(size)) {
-                val w = this.size.width
-                val h = this.size.height
-                val cx = w / 2f
-                val cy = h / 2f
-                val r = w / 2f
-                // Corpo da esfera: verde claro no topo, escuro no meio
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF4A8A7A),
-                            Color(0xFF14201D),
-                            Color(0xFF050807)
-                        ),
-                        center = Offset(cx - r * 0.35f, cy - r * 0.45f),
-                        radius = r * 1.15f
-                    ),
-                    radius = r,
-                    center = Offset(cx, cy)
-                )
-                // Brilho verde embaixo, igual ao do pôster
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            NeviNeonGreen.copy(alpha = 0.55f),
-                            Color.Transparent
-                        ),
-                        center = Offset(cx, cy + r * 0.75f),
-                        radius = r * 0.85f
-                    ),
-                    radius = r * 0.85f,
-                    center = Offset(cx, cy + r * 0.75f)
-                )
-                // Anel fino, inclinado e baixo, com brilho
-                rotate(degrees = -16f, pivot = Offset(cx, cy + r * 0.3f)) {
-                    drawOval(
-                        color = NeviNeonGreen.copy(alpha = 0.3f),
-                        topLeft = Offset(cx - r * 1.15f, cy + r * 0.05f),
-                        size = Size(r * 2.3f, r * 0.5f),
-                        style = Stroke(width = w * 0.09f)
-                    )
-                    drawOval(
-                        color = NeviNeonGreen,
-                        topLeft = Offset(cx - r * 1.15f, cy + r * 0.05f),
-                        size = Size(r * 2.3f, r * 0.5f),
-                        style = Stroke(width = w * 0.035f)
-                    )
-                    drawOval(
-                        color = NeviCyan.copy(alpha = 0.7f),
-                        topLeft = Offset(cx - r * 1.15f, cy + r * 0.12f),
-                        size = Size(r * 2.3f, r * 0.5f),
-                        style = Stroke(width = w * 0.012f)
-                    )
-                }
-                // Brilho de vidro no topo, mais forte
-                drawArc(
-                    color = Color.White.copy(alpha = 0.65f),
-                    startAngle = 200f,
-                    sweepAngle = 75f,
-                    useCenter = false,
-                    topLeft = Offset(cx - r * 0.72f, cy - r * 0.72f),
-                    size = Size(r * 1.44f, r * 1.44f),
-                    style = Stroke(width = w * 0.05f)
-                )
-                // Pontinho de luz no vidro
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.8f),
-                    radius = r * 0.06f,
-                    center = Offset(cx - r * 0.45f, cy - r * 0.62f)
-                )
-            }
-            // Rosto sobre a esfera (some durante o glitch, quando a letra aparece)
-            if (!isGlitching) {
-                NeviFaceOverlay(
-                    emotion = emotion,
-                    modifier = Modifier.size(size)
-                )
-            }
-            // Linhas de glitch atravessando a esfera
-            if (isGlitching) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .offset(y = (-18).dp, x = shiftX.dp)
-                        .background(NeviCyan.copy(alpha = 0.8f))
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .offset(y = 22.dp, x = (-shiftX).dp)
-                        .background(Color.White.copy(alpha = 0.7f))
-                )
-                // A letra N bugando e virando V, com cópias deslocadas
-                Text(
-                    text = if (showV) "V" else "N",
-                    color = NeviCyan.copy(alpha = 0.5f),
-                    fontSize = (size.value * 0.42f).sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.graphicsLayer { translationX = shiftX - 7f }
-                )
-                Text(
-                    text = if (showV) "V" else "N",
-                    color = NeviNeonGreen.copy(alpha = 0.5f),
-                    fontSize = (size.value * 0.42f).sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.graphicsLayer { translationX = shiftX + 7f }
-                )
-                Text(
-                    text = if (showV) "V" else "N",
-                    color = Color.White,
-                    fontSize = (size.value * 0.42f).sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.graphicsLayer { translationX = shiftX }
-                )
-            }
-            // Símbolos extras por cima, conforme a emoção
-            if (!isGlitching && emotion == NeviEmotion.DORMINDO) {
-                Text("Z", color = NeviCyan, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 16.dp))
-            }
-            if (!isGlitching && emotion == NeviEmotion.CONFUSA) {
-                Text("?", color = NeviCyan, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 16.dp))
-            }
-            if (!isGlitching && emotion == NeviEmotion.APEGADA) {
-                Text("♥", color = Color(0xFFFF7A9E), fontSize = 22.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp))
-            }
-        }
+        )
     }
 }
 
