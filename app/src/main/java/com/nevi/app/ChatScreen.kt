@@ -337,14 +337,14 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 
 // MASCOTE DO NEVI: esfera escura com rosto, muda conforme a emoção
 @Composable
-fun NeviFace(emotion: NeviEmotion, size: Dp, modifier: Modifier = Modifier) {
+fun NeviFace(emotion: NeviEmotion, faceSize: Dp, modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(size),
+        modifier = modifier.size(faceSize),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size)) {
-            val w = size.width
-            val h = size.height
+        Canvas(modifier = Modifier.size(faceSize)) {
+            val w = this.size.width
+            val h = this.size.height
             val cx = w / 2f
             val cy = h / 2f
             val r = w / 2f
@@ -442,13 +442,13 @@ fun NeviFace(emotion: NeviEmotion, size: Dp, modifier: Modifier = Modifier) {
         }
         // Símbolos extras por cima, conforme a emoção
         if (emotion == NeviEmotion.DORMINDO) {
-            Text("Z", color = NeviCyan, fontSize = (size.value * 0.22f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp))
+            Text("Z", color = NeviCyan, fontSize = (faceSize.value * 0.22f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp))
         }
         if (emotion == NeviEmotion.CONFUSA) {
-            Text("?", color = NeviCyan, fontSize = (size.value * 0.25f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp))
+            Text("?", color = NeviCyan, fontSize = (faceSize.value * 0.25f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp))
         }
         if (emotion == NeviEmotion.APEGADA) {
-            Text("♥", color = Color(0xFFFF7A9E), fontSize = (size.value * 0.2f).sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp))
+            Text("♥", color = Color(0xFFFF7A9E), fontSize = (faceSize.value * 0.2f).sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp))
         }
     }
 }
