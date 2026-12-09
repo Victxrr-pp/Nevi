@@ -19,19 +19,14 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    # 1. Instala o Gradle no ambiente do runner
-    - name: Setup Gradle
+    - name: Setup Gradle 8.7
       uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.7'
 
-    # 3. Dá permissão de execução ao script recém-criado
-    - name: Change wrapper permissions
-      run: chmod +x ./gradlew
-
-    # 4. Compila o APK de debug
     - name: Build Debug APK
-      run: ./gradlew assembleDebug
+      run: gradle assembleDebug
 
-    # 5. Salva o APK como artefato para download
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
