@@ -79,7 +79,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
             drawerState = drawerState,
             drawerContent = {
                 ModalDrawerSheet(
-                    drawerContainerColor = NeviDarkBackground,
+                    drawerContainerColor = neviBackground(),
                     modifier = Modifier.width(300.dp)
                 ) {
                     Row(
@@ -93,13 +93,13 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         Column {
                             Text(
                                 "Nevi AI",
-                                color = NeviTextPrimary,
+                                color = neviTextPrimary(),
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 "Sua IA. Sua companhia.",
-                                color = NeviTextSecondary,
+                                color = neviTextSecondary(),
                                 fontSize = 13.sp
                             )
                         }
@@ -117,7 +117,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         Text("Novo Chat", color = NeviCyan, fontSize = 16.sp)
                     }
 
-                    Divider(color = NeviBorder, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
+                    Divider(color = neviBorder(), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
 
                     LazyColumn(
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -147,7 +147,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             ) {
                                 Text(
                                     text = chat.title,
-                                    color = if (isSelected) NeviNeonGreen else NeviTextPrimary,
+                                    color = if (isSelected) neviAccent() else neviTextPrimary(),
                                     fontSize = 16.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -160,7 +160,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(NeviDarkBackground)
+                    .background(neviBackground())
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -170,15 +170,42 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = NeviNeonGreen)
+                        Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = neviAccent())
                     }
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = NeviTextSecondary)
+                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = neviTextSecondary())
                     }
                 }
 
                 // LOGO OFICIAL DO NEVI, COM EFEITO GLITCH (N -> V -> N)
+                // A esfera não muda com o tema: continua a imagem oficial.
                 GlitchLogo()
+
+                // O que a Nevi está pensando em fazer, embaixo da esfera
+                val thinkingText = when {
+                    isLoading -> "Nevi está pensando..."
+                    inputText.isNotBlank() -> "Nevi está lendo sua mensagem..."
+                    messages.isEmpty() -> "Nevi está pronta para conversar"
+                    else -> "Nevi está esperando você"
+                }
+                // Cartão de status igual ao do Muse: mostra o que a Nevi está fazendo
+                Row(
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(neviSurface().copy(alpha = 0.92f))
+                        .border(1.dp, neviBorder().copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = "✨", fontSize = 14.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = thinkingText,
+                        color = neviTextSecondary(),
+                        fontSize = 14.sp
+                    )
+                }
 
                 // Linha de expressões: toque num rosto para o Nevi usar aquela emoção
                 LazyRow(
@@ -206,7 +233,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             )
                             Text(
                                 text = emotion.label,
-                                color = if (selectedEmotion == emotion) NeviNeonGreen else NeviTextSecondary,
+                                color = if (selectedEmotion == emotion) neviAccent() else neviTextSecondary(),
                                 fontSize = 10.sp,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
@@ -252,8 +279,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                                 Modifier.background(UserBubbleGradient)
                                             } else {
                                                 Modifier
-                                                    .background(NeviGlass)
-                                                    .border(1.dp, NeviBorder.copy(alpha = 0.6f), bubbleShape)
+                                                    .background(neviGlass())
+                                                    .border(1.dp, neviBorder().copy(alpha = 0.6f), bubbleShape)
                                             }
                                         )
                                         .padding(horizontal = 18.dp, vertical = 14.dp)
@@ -283,8 +310,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         .fillMaxWidth()
                         .padding(bottom = 16.dp, top = 8.dp)
                         .shadow(8.dp, RoundedCornerShape(28.dp), spotColor = NeviNeonGreen.copy(alpha = 0.35f))
-                        .background(NeviSurface.copy(alpha = 0.92f), RoundedCornerShape(28.dp))
-                        .border(1.dp, NeviBorder.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                        .background(neviSurface().copy(alpha = 0.92f), RoundedCornerShape(28.dp))
+                        .border(1.dp, neviBorder().copy(alpha = 0.6f), RoundedCornerShape(28.dp))
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -292,12 +319,12 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         value = inputText,
                         onValueChange = { inputText = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Digite algo...", color = NeviTextSecondary) },
+                        placeholder = { Text("Digite algo...", color = neviTextSecondary()) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedTextColor = NeviTextPrimary,
-                            unfocusedTextColor = NeviTextPrimary,
+                            focusedTextColor = neviTextPrimary(),
+                            unfocusedTextColor = neviTextPrimary(),
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent
                         ),

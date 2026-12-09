@@ -29,7 +29,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NeviDarkBackground)
+            .background(neviBackground())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -38,11 +38,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = NeviNeonGreen)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = neviAccent())
             }
             Text(
                 text = "Configurações",
-                color = NeviNeonGreen,
+                color = neviAccent(),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 8.dp)
@@ -51,13 +51,74 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Cartão do cofre: chave da API
+        // Cartão de aparência, estilo Muse: claro e escuro
+        val currentMode = NeviThemePreference.mode
         Card(
-            colors = CardDefaults.cardColors(containerColor = NeviSurface.copy(alpha = 0.92f)),
+            colors = CardDefaults.cardColors(containerColor = neviSurface().copy(alpha = 0.92f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, NeviBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                .border(1.dp, neviBorder().copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Aparência",
+                    color = neviTextPrimary(),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Escolha o modo claro ou escuro. Os dois são no estilo Muse.",
+                    color = neviTextSecondary(),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("light" to "Claro", "dark" to "Escuro", "system" to "Sistema").forEach { (modeValue, modeLabel) ->
+                        val isSelectedMode = currentMode == modeValue
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    if (isSelectedMode) neviAccent().copy(alpha = 0.18f)
+                                    else neviBackground()
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelectedMode) neviAccent() else neviBorder(),
+                                    shape = RoundedCornerShape(24.dp)
+                                )
+                                .clickable { NeviThemePreference.setMode(context, modeValue) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = modeLabel,
+                                color = if (isSelectedMode) neviAccent() else neviTextPrimary(),
+                                fontSize = 15.sp,
+                                fontWeight = if (isSelectedMode) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Cartão do cofre: chave da API
+        Card(
+            colors = CardDefaults.cardColors(containerColor = neviSurface().copy(alpha = 0.92f)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, neviBorder().copy(alpha = 0.6f), RoundedCornerShape(16.dp))
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +126,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Chave da Groq",
-                        color = NeviTextPrimary,
+                        color = neviTextPrimary(),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -73,7 +134,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "É gratuita e fica guardada só no seu celular, como um cofre.",
-                    color = NeviTextSecondary,
+                    color = neviTextSecondary(),
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -84,11 +145,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Chave da Groq (gsk_...)") },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeviNeonGreen,
-                        unfocusedBorderColor = NeviBorder,
-                        focusedTextColor = NeviTextPrimary,
-                        unfocusedTextColor = NeviTextPrimary,
-                        focusedContainerColor = NeviDarkBackground,
+                        focusedBorderColor = neviAccent(),
+                        unfocusedBorderColor = neviBorder(),
+                        focusedTextColor = neviTextPrimary(),
+                        unfocusedTextColor = neviTextPrimary(),
+                        focusedContainerColor = neviBackground(),
                         unfocusedContainerColor = NeviDarkBackground
                     ),
                     shape = RoundedCornerShape(12.dp)
@@ -112,7 +173,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
 
         // Cartão de zona de perigo
         Card(
-            colors = CardDefaults.cardColors(containerColor = NeviSurface.copy(alpha = 0.92f)),
+            colors = CardDefaults.cardColors(containerColor = neviSurface().copy(alpha = 0.92f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -121,14 +182,14 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "Zona de perigo",
-                    color = NeviTextPrimary,
+                    color = neviTextPrimary(),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Apaga todos os seus chats e mensagens para sempre.",
-                    color = NeviTextSecondary,
+                    color = neviTextSecondary(),
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -150,8 +211,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
     if (showConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showConfirmDialog = false },
-            title = { Text("Apagar Memória", color = NeviNeonGreen) },
-            text = { Text("Tem certeza? Todos os seus chats e mensagens serão apagados para sempre.", color = NeviTextPrimary) },
+            title = { Text("Apagar Memória", color = neviAccent()) },
+            text = { Text("Tem certeza? Todos os seus chats e mensagens serão apagados para sempre.", color = neviTextPrimary()) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -165,10 +226,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDialog = false }) {
-                    Text("Cancelar", color = NeviTextPrimary)
+                    Text("Cancelar", color = neviTextPrimary())
                 }
             },
-            containerColor = NeviSurface
+            containerColor = neviSurface()
         )
     }
 }
