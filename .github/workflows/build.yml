@@ -23,10 +23,6 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v4
 
-    # 2. Gera o arquivo gradlew e a pasta gradle/wrapper automaticamente
-    - name: Generate Gradle Wrapper
-      run: gradle wrapper
-
     # 3. Dá permissão de execução ao script recém-criado
     - name: Change wrapper permissions
       run: chmod +x ./gradlew
