@@ -12,10 +12,12 @@ private val DarkColorScheme = darkColorScheme(
     tertiary = NeviCyan,
     background = NeviDarkBackground,
     surface = NeviDarkBackground,
+    surfaceVariant = NeviSurface,
     onPrimary = NeviDarkBackground,
     onSecondary = NeviDarkBackground,
     onBackground = NeviTextPrimary,
-    onSurface = NeviTextPrimary
+    onSurface = NeviTextPrimary,
+    outline = NeviBorder
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -24,10 +26,12 @@ private val LightColorScheme = lightColorScheme(
     tertiary = NeviCyan,
     background = NeviDarkBackground,
     surface = NeviDarkBackground,
+    surfaceVariant = NeviSurface,
     onPrimary = NeviDarkBackground,
     onSecondary = NeviDarkBackground,
     onBackground = NeviTextPrimary,
-    onSurface = NeviTextPrimary
+    onSurface = NeviTextPrimary,
+    outline = NeviBorder
 )
 
 @Composable

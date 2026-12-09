@@ -1,11 +1,13 @@
 package com.nevi.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,59 +48,102 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                 modifier = Modifier.padding(start = 8.dp)
             )
         }
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        Text(
-            text = "Insira sua chave da Groq (é gratuita).",
-            color = NeviTextPrimary,
-            fontSize = 16.sp,
-            modifier = Modifier.align(Alignment.Start)
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Chave da Groq (gsk_...)") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = NeviNeonGreen,
-                unfocusedBorderColor = NeviGray,
-                focusedTextColor = NeviTextPrimary,
-                unfocusedTextColor = NeviTextPrimary,
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent
-            ),
-            shape = RoundedCornerShape(12.dp)
-        )
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Cartão do cofre: chave da API
+        Card(
+            colors = CardDefaults.cardColors(containerColor = NeviSurface.copy(alpha = 0.92f)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, NeviBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, contentDescription = "Cofre", tint = NeviCyan)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Chave da Groq",
+                        color = NeviTextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "É gratuita e fica guardada só no seu celular, como um cofre.",
+                    color = NeviTextSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Chave da Groq (gsk_...)") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = NeviNeonGreen,
+                        unfocusedBorderColor = NeviBorder,
+                        focusedTextColor = NeviTextPrimary,
+                        unfocusedTextColor = NeviTextPrimary,
+                        focusedContainerColor = NeviDarkBackground,
+                        unfocusedContainerColor = NeviDarkBackground
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        KeyManager.saveApiKey(context, apiKey)
+                        onBack()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Salvar Chave", color = NeviDarkBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
-            onClick = {
-                KeyManager.saveApiKey(context, apiKey)
-                onBack()
-            },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
-            shape = RoundedCornerShape(12.dp)
+        // Cartão de zona de perigo
+        Card(
+            colors = CardDefaults.cardColors(containerColor = NeviSurface.copy(alpha = 0.92f)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, Color(0xFF8B0000).copy(alpha = 0.6f), RoundedCornerShape(16.dp))
         ) {
-            Text("Salvar Chave", color = NeviDarkBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Button(
-            onClick = { showConfirmDialog = true },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B0000)),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Icon(Icons.Outlined.DeleteForever, contentDescription = "Esquecer", tint = Color.White)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Esquecer Tudo", color = Color.White, fontSize = 16.sp)
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Zona de perigo",
+                    color = NeviTextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Apaga todos os seus chats e mensagens para sempre.",
+                    color = NeviTextSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = { showConfirmDialog = true },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B0000)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Outlined.DeleteForever, contentDescription = "Esquecer", tint = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Esquecer Tudo", color = Color.White, fontSize = 16.sp)
+                }
+            }
         }
     }
 
@@ -123,7 +168,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     Text("Cancelar", color = NeviTextPrimary)
                 }
             },
-            containerColor = NeviGray
+            containerColor = NeviSurface
         )
     }
 }

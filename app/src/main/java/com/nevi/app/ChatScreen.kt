@@ -3,6 +3,7 @@ package com.nevi.app
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,12 +19,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,7 +40,7 @@ import kotlinx.coroutines.launch
 fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     var inputText by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
-    
+
     val messages = viewModel.messages
     val conversations = viewModel.conversations
     val isLoading = viewModel.isLoading.value
@@ -55,44 +59,77 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     drawerContainerColor = NeviDarkBackground,
                     modifier = Modifier.width(300.dp)
                 ) {
-                    Text(
-                        "Seus Chats",
-                        color = NeviNeonGreen,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                    
+                    // Cabeçalho do menu: esfera do Nevi + "Nevi AI"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlitchLogo(size = 48.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                "Nevi AI",
+                                color = NeviTextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Sua IA. Sua companhia.",
+                                color = NeviTextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+
                     TextButton(
                         onClick = {
                             viewModel.createNewChat()
                             scope.launch { drawerState.close() }
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Novo Chat", tint = NeviCyan)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Novo Chat", color = NeviCyan, fontSize = 16.sp)
                     }
 
-                    Divider(color = NeviGray, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                    Divider(color = NeviBorder, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
 
-                    LazyColumn {
+                    LazyColumn(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         items(conversations) { chat ->
                             val isSelected = viewModel.currentChatId.value == chat.id
-                            Text(
-                                text = chat.title,
-                                color = if (isSelected) NeviNeonGreen else NeviTextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { 
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(
+                                        if (isSelected) NeviNeonGreen.copy(alpha = 0.18f)
+                                        else Color.Transparent
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) NeviNeonGreen.copy(alpha = 0.4f)
+                                        else Color.Transparent,
+                                        shape = RoundedCornerShape(24.dp)
+                                    )
+                                    .clickable {
                                         viewModel.selectChat(chat.id)
                                         scope.launch { drawerState.close() }
                                     }
-                                    .padding(16.dp)
-                            )
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = chat.title,
+                                    color = if (isSelected) NeviNeonGreen else NeviTextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         }
                     }
                 }
@@ -102,11 +139,11 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(NeviDarkBackground)
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -125,11 +162,12 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     items(messages) { msg ->
                         val isUser = msg.role == "user"
-                        
+
                         // ANIMAÇÃO ESTILO WHATSAPP (Desliza e aparece)
                         AnimatedVisibility(
                             visible = true,
@@ -139,27 +177,38 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
                             ) {
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = if (isUser) NeviNeonGreen.copy(alpha=0.2f) else NeviGray),
-                                    shape = RoundedCornerShape(
-                                        topStart = 16.dp,
-                                        topEnd = 16.dp,
-                                        bottomStart = if (isUser) 16.dp else 4.dp,
-                                        bottomEnd = if (isUser) 4.dp else 16.dp
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(0.85f)
+                                val bubbleShape = RoundedCornerShape(
+                                    topStart = 20.dp,
+                                    topEnd = 20.dp,
+                                    bottomStart = if (isUser) 20.dp else 4.dp,
+                                    bottomEnd = if (isUser) 4.dp else 20.dp
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .clip(bubbleShape)
+                                        .then(
+                                            if (isUser) {
+                                                Modifier.background(UserBubbleGradient)
+                                            } else {
+                                                Modifier
+                                                    .background(NeviGlass)
+                                                    .border(1.dp, NeviBorder.copy(alpha = 0.6f), bubbleShape)
+                                            }
+                                        )
+                                        .padding(horizontal = 18.dp, vertical = 14.dp)
                                 ) {
                                     Text(
                                         text = msg.content,
-                                        color = NeviTextPrimary,
-                                        modifier = Modifier.padding(16.dp),
-                                        fontSize = 16.sp
+                                        color = if (isUser) NeviDarkBackground else NeviTextPrimary,
+                                        fontSize = 16.sp,
+                                        lineHeight = 22.sp
                                     )
                                 }
                             }
                         }
                     }
-                    
+
                     // INDICADOR DE DIGITANDO (3 PONTINHOS)
                     if (isLoading) {
                         item {
@@ -168,8 +217,15 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     }
                 }
 
+                // BARRA DE DIGITAÇÃO FLUTUANTE
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp, top = 8.dp)
+                        .shadow(8.dp, RoundedCornerShape(28.dp), spotColor = NeviNeonGreen.copy(alpha = 0.35f))
+                        .background(NeviSurface.copy(alpha = 0.92f), RoundedCornerShape(28.dp))
+                        .border(1.dp, NeviBorder.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
@@ -178,8 +234,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         modifier = Modifier.weight(1f),
                         placeholder = { Text("Digite algo...", color = NeviTextSecondary) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NeviNeonGreen,
-                            unfocusedBorderColor = NeviGray,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
                             focusedTextColor = NeviTextPrimary,
                             unfocusedTextColor = NeviTextPrimary,
                             focusedContainerColor = Color.Transparent,
@@ -188,18 +244,30 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         shape = RoundedCornerShape(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            viewModel.sendMessage(inputText, context)
-                            inputText = ""
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
-                        shape = CircleShape,
-                        modifier = Modifier.size(56.dp),
-                        contentPadding = PaddingValues(0.dp),
-                        enabled = !isLoading
+                    val hasText = inputText.isNotBlank()
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .alpha(if (hasText) 1f else 0.4f)
+                            .shadow(
+                                elevation = if (hasText) 12.dp else 4.dp,
+                                shape = CircleShape,
+                                spotColor = NeviNeonGreen
+                            )
+                            .clip(CircleShape)
+                            .background(UserBubbleGradient)
+                            .clickable(enabled = !isLoading && hasText) {
+                                viewModel.sendMessage(inputText, context)
+                                inputText = ""
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.Send, contentDescription = "Enviar", tint = NeviDarkBackground)
+                        Icon(
+                            Icons.Filled.Send,
+                            contentDescription = "Enviar",
+                            tint = NeviDarkBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -209,7 +277,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 
 // COMPONENTE DO LOGO ANIMADO (N -> V -> N)
 @Composable
-fun GlitchLogo() {
+fun GlitchLogo(size: Dp = 90.dp) {
     var isGlitch by remember { mutableStateOf(false) }
     var showV by remember { mutableStateOf(false) }
 
@@ -228,28 +296,50 @@ fun GlitchLogo() {
     }
 
     val scale by animateFloatAsState(
-        targetValue = if (isGlitch) 1.1f else 1f,
-        animationSpec = tween(100), label = "glitch_scale"
+        targetValue = if (isGlitch) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+        label = "glitch_scale"
     )
 
+    // Aurora difusa verde/ciano atrás da esfera
     Box(
-        modifier = Modifier
-            .size(90.dp)
-            .scale(scale)
-            .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(NeviCyan.copy(alpha = 0.5f), NeviNeonGreen, NeviDarkBackground)
-                )
-            ),
+        modifier = Modifier.size(size + 20.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = if (showV) "V" else "N",
-            color = if (isGlitch) NeviCyan else Color.White,
-            fontSize = 36.sp,
-            fontWeight = FontWeight.Bold
+        Box(
+            modifier = Modifier
+                .size(size + 20.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            NeviNeonGreen.copy(alpha = 0.45f),
+                            NeviCyan.copy(alpha = 0.22f),
+                            Color.Transparent
+                        )
+                    )
+                )
         )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(NeviCyan.copy(alpha = 0.5f), NeviNeonGreen, NeviDarkBackground)
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (showV) "V" else "N",
+                color = if (showV || isGlitch) NeviCyan else Color.White,
+                fontSize = (size.value * 0.4f).sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
