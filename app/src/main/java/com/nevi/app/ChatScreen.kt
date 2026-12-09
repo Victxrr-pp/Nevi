@@ -340,14 +340,14 @@ fun NeviFaceOverlay(emotion: NeviEmotion, modifier: Modifier = Modifier) {
         val cx = w / 2f
         val cy = h / 2f
         val r = w / 2f
-        val stroke = w * 0.055f
+        val stroke = w * 0.06f
         val eyeColor = NeviCyan
         val faceColor = Color.White
 
-        val eyeY = cy - r * 0.10f
-        val eyeDx = r * 0.34f
-        val eyeR = r * 0.20f
-        val mouthY = cy + r * 0.32f
+        val eyeY = cy - r * 0.30f
+        val eyeDx = r * 0.36f
+        val eyeR = r * 0.24f
+        val mouthY = cy + r * 0.22f
 
         when (emotion) {
             NeviEmotion.FELIZ, NeviEmotion.BRINCALHONA -> {
@@ -375,9 +375,9 @@ fun NeviFaceOverlay(emotion: NeviEmotion, modifier: Modifier = Modifier) {
                 drawLine(faceColor, Offset(cx - eyeR * 0.6f, mouthY), Offset(cx + eyeR * 0.6f, mouthY), strokeWidth = stroke * 0.8f)
             }
             NeviEmotion.CONFUSA -> {
-                drawCircle(eyeColor, radius = eyeR * 0.7f, center = Offset(cx - eyeDx, eyeY))
-                drawCircle(eyeColor, radius = eyeR * 0.7f, center = Offset(cx + eyeDx, eyeY))
-                drawCircle(faceColor, radius = eyeR * 0.55f, center = Offset(cx, mouthY), style = Stroke(width = stroke * 0.8f))
+                drawOval(eyeColor, topLeft = Offset(cx - eyeDx - eyeR * 0.55f, eyeY - eyeR * 0.85f), size = Size(eyeR * 1.1f, eyeR * 1.7f))
+                drawOval(eyeColor, topLeft = Offset(cx + eyeDx - eyeR * 0.55f, eyeY - eyeR * 0.85f), size = Size(eyeR * 1.1f, eyeR * 1.7f))
+                drawCircle(faceColor, radius = eyeR * 0.4f, center = Offset(cx, mouthY), style = Stroke(width = stroke * 0.8f))
             }
             NeviEmotion.APEGADA -> {
                 drawCircle(Color(0xFFFF7A9E), radius = eyeR * 0.75f, center = Offset(cx - eyeDx, eyeY))
@@ -385,9 +385,9 @@ fun NeviFaceOverlay(emotion: NeviEmotion, modifier: Modifier = Modifier) {
                 drawArc(faceColor, 20f, 140f, false, Offset(cx - eyeR * 1.2f, mouthY - eyeR), Size(eyeR * 2.4f, eyeR * 2f), style = Stroke(width = stroke))
             }
             NeviEmotion.SURPRESA -> {
-                drawCircle(eyeColor, radius = eyeR, center = Offset(cx - eyeDx, eyeY))
-                drawCircle(eyeColor, radius = eyeR, center = Offset(cx + eyeDx, eyeY))
-                drawCircle(faceColor, radius = eyeR * 0.8f, center = Offset(cx, mouthY), style = Stroke(width = stroke))
+                drawOval(eyeColor, topLeft = Offset(cx - eyeDx - eyeR * 0.6f, eyeY - eyeR * 0.9f), size = Size(eyeR * 1.2f, eyeR * 1.8f))
+                drawOval(eyeColor, topLeft = Offset(cx + eyeDx - eyeR * 0.6f, eyeY - eyeR * 0.9f), size = Size(eyeR * 1.2f, eyeR * 1.8f))
+                drawCircle(faceColor, radius = eyeR * 0.6f, center = Offset(cx, mouthY), style = Stroke(width = stroke))
             }
         }
     }
@@ -457,42 +457,78 @@ fun NeviSphere(emotion: NeviEmotion, onTap: () -> Unit, size: Dp = 150.dp) {
                 .clickable { onTap() },
             contentAlignment = Alignment.Center
         ) {
-            // Esfera escura e brilhante, igual à do pôster
+            // Esfera escura e brilhante, igual à do pôster: vidro no topo,
+            // brilho verde embaixo, e o anel fino e inclinado passando por baixo,
+            // sem cruzar os olhos nem a boca.
             Canvas(modifier = Modifier.size(size)) {
                 val w = this.size.width
                 val h = this.size.height
                 val cx = w / 2f
                 val cy = h / 2f
                 val r = w / 2f
+                // Corpo da esfera: verde claro no topo, escuro no meio
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF2A4A44),
-                            Color(0xFF0B1014),
+                            Color(0xFF4A8A7A),
+                            Color(0xFF14201D),
                             Color(0xFF050807)
                         ),
-                        center = Offset(cx, cy * 0.8f),
-                        radius = r
+                        center = Offset(cx - r * 0.35f, cy - r * 0.45f),
+                        radius = r * 1.15f
                     ),
                     radius = r,
                     center = Offset(cx, cy)
                 )
-                // Anel da esfera
-                drawOval(
-                    color = NeviNeonGreen.copy(alpha = 0.75f),
-                    topLeft = Offset(cx - r * 1.05f, cy - r * 0.35f),
-                    size = Size(r * 2.1f, r * 0.7f),
-                    style = Stroke(width = w * 0.04f)
+                // Brilho verde embaixo, igual ao do pôster
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            NeviNeonGreen.copy(alpha = 0.55f),
+                            Color.Transparent
+                        ),
+                        center = Offset(cx, cy + r * 0.75f),
+                        radius = r * 0.85f
+                    ),
+                    radius = r * 0.85f,
+                    center = Offset(cx, cy + r * 0.75f)
                 )
-                // Brilho de vidro no topo
+                // Anel fino, inclinado e baixo, com brilho
+                rotate(degrees = -16f, pivot = Offset(cx, cy + r * 0.3f)) {
+                    drawOval(
+                        color = NeviNeonGreen.copy(alpha = 0.3f),
+                        topLeft = Offset(cx - r * 1.15f, cy + r * 0.05f),
+                        size = Size(r * 2.3f, r * 0.5f),
+                        style = Stroke(width = w * 0.09f)
+                    )
+                    drawOval(
+                        color = NeviNeonGreen,
+                        topLeft = Offset(cx - r * 1.15f, cy + r * 0.05f),
+                        size = Size(r * 2.3f, r * 0.5f),
+                        style = Stroke(width = w * 0.035f)
+                    )
+                    drawOval(
+                        color = NeviCyan.copy(alpha = 0.7f),
+                        topLeft = Offset(cx - r * 1.15f, cy + r * 0.12f),
+                        size = Size(r * 2.3f, r * 0.5f),
+                        style = Stroke(width = w * 0.012f)
+                    )
+                }
+                // Brilho de vidro no topo, mais forte
                 drawArc(
-                    color = Color.White.copy(alpha = 0.4f),
+                    color = Color.White.copy(alpha = 0.65f),
                     startAngle = 200f,
-                    sweepAngle = 80f,
+                    sweepAngle = 75f,
                     useCenter = false,
-                    topLeft = Offset(cx - r * 0.7f, cy - r * 0.7f),
-                    size = Size(r * 1.4f, r * 1.4f),
-                    style = Stroke(width = w * 0.045f)
+                    topLeft = Offset(cx - r * 0.72f, cy - r * 0.72f),
+                    size = Size(r * 1.44f, r * 1.44f),
+                    style = Stroke(width = w * 0.05f)
+                )
+                // Pontinho de luz no vidro
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.8f),
+                    radius = r * 0.06f,
+                    center = Offset(cx - r * 0.45f, cy - r * 0.62f)
                 )
             }
             // Rosto sobre a esfera (some durante o glitch, quando a letra aparece)
