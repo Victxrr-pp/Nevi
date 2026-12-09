@@ -224,7 +224,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         ) {
                             NeviFace(
                                 emotion = emotion,
-                                size = 44.dp,
+                                faceSize = 44.dp,
                                 modifier = Modifier.border(
                                     width = if (selectedEmotion == emotion) 2.dp else 0.dp,
                                     color = if (selectedEmotion == emotion) NeviNeonGreen else Color.Transparent,
@@ -261,7 +261,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                 verticalAlignment = Alignment.Top
                             ) {
                                 if (!isUser) {
-                                    NeviFace(emotion = selectedEmotion, size = 36.dp)
+                                    NeviFace(emotion = selectedEmotion, faceSize = 36.dp)
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
                                 val bubbleShape = RoundedCornerShape(
@@ -581,7 +581,7 @@ fun TypingIndicator(emotion: NeviEmotion = NeviEmotion.FELIZ) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NeviFace(emotion = emotion, size = 40.dp)
+        NeviFace(emotion = emotion, faceSize = 40.dp)
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
