@@ -1,21 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Estabilização P0: ver backup_rules.xml — chave e histórico fora
-     de backups automáticos desprotegidos, até haver backup criptografado. -->
+     de backups automáticos desprotegidos, até haver backup criptografado.
+     O cofre criptografado (DataStore+Tink) também é excluído: a chave
+     mestra do Keystore não migra, então um restore deixaria o arquivo
+     indescriptografável. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="nevi_prefs.xml"/>
         <exclude domain="sharedpref" path="secret_shared_prefs.xml"/>
         <exclude domain="sharedpref" path="keyset_prefs.xml"/>
+        <exclude domain="sharedpref" path="nevi_keyset_prefs.xml"/>
         <exclude domain="database" path="nevi_database"/>
         <exclude domain="database" path="nevi_database-wal"/>
         <exclude domain="database" path="nevi_database-shm"/>
+        <exclude domain="file" path="datastore/nevi_secure.preferences_pb"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="nevi_prefs.xml"/>
         <exclude domain="sharedpref" path="secret_shared_prefs.xml"/>
         <exclude domain="sharedpref" path="keyset_prefs.xml"/>
+        <exclude domain="sharedpref" path="nevi_keyset_prefs.xml"/>
         <exclude domain="database" path="nevi_database"/>
         <exclude domain="database" path="nevi_database-wal"/>
         <exclude domain="database" path="nevi_database-shm"/>
+        <exclude domain="file" path="datastore/nevi_secure.preferences_pb"/>
     </device-transfer>
 </data-extraction-rules>

@@ -4,6 +4,8 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**
+-dontwarn com.google.crypto.tink.**
+-dontwarn androidx.datastore.**
 -keep class com.nevi.app.** { *; }
 -keep class retrofit2.** { *; }
 -keep interface retrofit2.** { *; }
@@ -12,6 +14,8 @@
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao class * { *; }
 -keep class * extends androidx.room.RoomDatabase { *; }
+-keep class androidx.datastore.** { *; }
+-keep class com.google.crypto.tink.** { *; }
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }

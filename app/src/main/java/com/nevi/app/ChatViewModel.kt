@@ -47,6 +47,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val greetingSeeded = mutableSetOf<Long>()
 
     init {
+        // Migração da chave Groq antiga (texto puro) para o cofre
+        // criptografado — valida antes de apagar a antiga, nunca
+        // apaga o histórico. Idempotente e sem bloquear o chat.
+        viewModelScope.launch {
+            KeyManager.ensureMigrated(application)
+        }
         viewModelScope.launch {
             convDao.getAllConversations().collectLatest { entities ->
                 conversations.clear()
@@ -138,6 +144,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoading.value = true
             try {
+                // Cofre criptografado (DataStore+Tink); suspend — sem leitura síncrona.
                 val apiKey = KeyManager.getApiKey(context)?.trim()
                 if (apiKey.isNullOrBlank()) {
                     errorState.value = GroqError.missingKey()

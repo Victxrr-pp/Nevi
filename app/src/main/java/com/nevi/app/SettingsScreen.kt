@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
@@ -17,16 +19,42 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nevi.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
     val context = LocalContext.current
-    var apiKey by remember { mutableStateOf(KeyManager.getApiKey(context) ?: "") }
+    val scope = rememberCoroutineScope()
+
+    var selectedProvider by remember { mutableStateOf(ProviderId.GROQ) }
+    var apiKey by remember { mutableStateOf("") }
+    var keyLoaded by remember { mutableStateOf(false) }
+    var showKey by remember { mutableStateOf(false) }
+    var saveMessage by remember { mutableStateOf<String?>(null) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var storeStatus by remember { mutableStateOf<SecureStoreStatus?>(null) }
+    var configured by remember { mutableStateOf<List<ProviderId>>(emptyList()) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+
+    // Carrega a chave do provedor selecionado do cofre criptografado.
+    // A migração da chave Groq antiga (texto puro) roda aqui, uma vez:
+    // valida a cópia criptografada antes de apagar a antiga.
+    LaunchedEffect(selectedProvider) {
+        keyLoaded = false
+        saveMessage = null
+        saveError = null
+        KeyManager.ensureMigrated(context)
+        storeStatus = KeyManager.getStoreStatus(context)
+        apiKey = KeyManager.getApiKey(context, selectedProvider) ?: ""
+        configured = KeyManager.getConfiguredProviders(context)
+        keyLoaded = true
+    }
 
     Column(
         modifier = Modifier
@@ -114,7 +142,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Cartão do cofre: chave da API
+        // Cartão do cofre: chaves dos provedores, criptografadas.
         Card(
             colors = CardDefaults.cardColors(containerColor = neviSurface().copy(alpha = 0.92f)),
             shape = RoundedCornerShape(16.dp),
@@ -127,7 +155,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     Icon(Icons.Outlined.Lock, contentDescription = "Cofre", tint = NeviCyan)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Chave da Groq",
+                        text = "Chaves dos provedores",
                         color = neviTextPrimary(),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -135,17 +163,91 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "É gratuita e fica guardada só no seu celular, como um cofre.",
+                    text = "Cada usuário usa as próprias chaves. Elas ficam criptografadas só no seu celular (DataStore + Tink + Keystore) e nunca são enviadas a lugar nenhum além do provedor escolhido.",
                     color = neviTextSecondary(),
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
+
+                if (storeStatus == SecureStoreStatus.CORRUPT) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "O cofre de chaves está corrompido e não pôde ser aberto. Digite a chave novamente para recriá-lo — nada foi apagado sem a sua confirmação.",
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                } else if (storeStatus == SecureStoreStatus.UNAVAILABLE) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "O cofre de chaves está indisponível no momento (aparelho bloqueado ou Keystore indisponível). Tente de novo após desbloquear o aparelho.",
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
+                // Seletor de provedor
+                ProviderId.values().chunked(2).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        row.forEach { provider ->
+                            val isSelected = selectedProvider == provider
+                            val isConfigured = configured.contains(provider)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(
+                                        if (isSelected) neviAccent().copy(alpha = 0.18f)
+                                        else neviBackground()
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) neviAccent() else neviBorder(),
+                                        shape = RoundedCornerShape(24.dp)
+                                    )
+                                    .clickable { selectedProvider = provider }
+                                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isConfigured) "✓ ${provider.displayName}" else provider.displayName,
+                                    color = if (isSelected) neviAccent() else neviTextPrimary(),
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                        if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                Text(
+                    text = selectedProvider.keyHint,
+                    color = neviTextSecondary(),
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = apiKey,
-                    onValueChange = { apiKey = it },
+                    onValueChange = { apiKey = it; saveMessage = null; saveError = null },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Chave da Groq (gsk_...)") },
+                    label = { Text("Chave de ${selectedProvider.displayName}") },
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (showKey) "Ocultar chave" else "Mostrar chave",
+                                tint = neviTextSecondary()
+                            )
+                        }
+                    },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = neviAccent(),
                         unfocusedBorderColor = neviBorder(),
@@ -154,19 +256,55 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         focusedContainerColor = neviBackground(),
                         unfocusedContainerColor = NeviDarkBackground
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = keyLoaded
                 )
+                if (saveMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = saveMessage!!, color = NeviNeonGreen, fontSize = 14.sp)
+                }
+                if (saveError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = saveError!!, color = Color(0xFFFF6B6B), fontSize = 14.sp)
+                }
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = {
-                        KeyManager.saveApiKey(context, apiKey)
-                        onBack()
+                        scope.launch {
+                            val ok = KeyManager.saveApiKey(context, selectedProvider, apiKey)
+                            if (ok) {
+                                saveError = null
+                                saveMessage = "Chave salva com segurança (criptografada)."
+                                configured = KeyManager.getConfiguredProviders(context)
+                            } else {
+                                saveMessage = null
+                                saveError = "Chave inválida para ${selectedProvider.displayName}. Confira o formato e tente de novo."
+                            }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = keyLoaded
                 ) {
                     Text("Salvar Chave", color = NeviDarkBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            KeyManager.deleteApiKey(context, selectedProvider)
+                            apiKey = ""
+                            saveMessage = "Chave de ${selectedProvider.displayName} apagada."
+                            saveError = null
+                            configured = KeyManager.getConfiguredProviders(context)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = keyLoaded && configured.contains(selectedProvider)
+                ) {
+                    Text("Apagar chave de ${selectedProvider.displayName}", color = Color(0xFFFF6B6B), fontSize = 15.sp)
                 }
             }
         }

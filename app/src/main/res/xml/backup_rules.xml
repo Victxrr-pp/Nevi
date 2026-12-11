@@ -2,12 +2,17 @@
 <!-- Estabilização P0: a chave da Groq e o histórico de conversas NÃO
      entram em backups automáticos desprotegidos do Android.
      Até existir um sistema próprio de backup criptografado, estes
-     dados ficam só no aparelho e NÃO são restaurados em outro aparelho. -->
+     dados ficam só no aparelho e NÃO são restaurados em outro aparelho.
+     O cofre criptografado (DataStore+Tink) também é excluído: a chave
+     mestra do Keystore não migra, então um restore deixaria o arquivo
+     indescriptografável. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="nevi_prefs.xml"/>
     <exclude domain="sharedpref" path="secret_shared_prefs.xml"/>
     <exclude domain="sharedpref" path="keyset_prefs.xml"/>
+    <exclude domain="sharedpref" path="nevi_keyset_prefs.xml"/>
     <exclude domain="database" path="nevi_database"/>
     <exclude domain="database" path="nevi_database-wal"/>
     <exclude domain="database" path="nevi_database-shm"/>
+    <exclude domain="file" path="datastore/nevi_secure.preferences_pb"/>
 </full-backup-content>
