@@ -1,75 +1,61 @@
 # Como configurar suas próprias chaves — Nevi
 
-O Nevi **não tem chave central** e não usa nenhuma conta do
-desenvolvedor. Cada usuário cria as próprias chaves, gratuitamente
-quando o provedor oferece free tier, e digita no app em
-**Configurações → Chaves dos provedores**.
+O Nevi **não tem chave central**. Cada usuário cria as próprias
+chaves e digita no app em **Configurações**. As chaves ficam
+criptografadas só no seu celular (DataStore + Tink + Keystore,
+AES-256-GCM) e só são enviadas ao provedor dono da chave — inclusive
+no fallback e na geração de título.
 
-As chaves ficam criptografadas só no seu celular (DataStore +
-Tink + Keystore, AES-256-GCM) e nunca são enviadas a lugar nenhum
-além do provedor escolhido. Se trocar de aparelho, digite as chaves
-de novo — elas não são restauradas por backup.
+## Passo a passo (vale para os seis provedores)
 
-## 1. Groq (padrão — recomendado para começar)
+1. Em **Configurações → Provedor ativo**, toque no provedor para
+   editar a chave/modelo dele (isso **não** troca o provedor ativo).
+2. Cole a chave em **Chaves dos provedores** e toque **Salvar Chave**.
+   O link "Onde obter a chave" abre o painel oficial do provedor.
+3. Toque **Testar chave na API** para confirmar com o provedor que a
+   chave e o modelo funcionam (consome uma quantidade mínima de quota).
+4. Escolha o modelo: **Listar modelos** onde a API documenta a
+   listagem (Groq, Cerebras, Together, OpenRouter); na Meta e na
+   Fireworks a listagem não é confirmada na documentação oficial,
+   então escolha um modelo conhecido ou digite o ID manualmente.
+5. Para esse provedor responder no chat, toque **Usar este provedor**.
+   As conversas não são apagadas ao trocar.
 
-1. Abra https://console.groq.com/keys
-2. Crie uma conta (e-mail) e clique em **Create API Key**.
-3. Copie a chave que começa com `gsk_`.
-4. No Nevi: Configurações → **Groq** → cole a chave → **Salvar Chave**.
-5. Free tier sem cartão: 30 requisições/min, 8.000 tokens/min.
+## Onde obter cada chave
 
-## 2. Meta Model API (único lugar do Muse Spark)
+| Provedor | Painel | Modelo padrão |
+|---|---|---|
+| Meta Model API (Muse Spark) | https://dev.meta.ai | `muse-spark-1.3` |
+| Groq | https://console.groq.com/keys | `openai/gpt-oss-20b` |
+| Cerebras | https://cloud.cerebras.ai → API Keys | `gpt-oss-120b` |
+| Together AI | https://api.together.ai → API Keys | `Qwen/Qwen3.5-9B` |
+| Fireworks AI | https://fireworks.ai/account/api-keys | `accounts/fireworks/models/gpt-oss-120b` |
+| OpenRouter | https://openrouter.ai/keys | `openai/gpt-oss-20b` |
 
-1. Abra https://dev.meta.ai e crie uma conta/time.
-2. No dashboard da Model API, crie uma chave.
-3. No Nevi: Configurações → **Meta Model API** → cole a chave → Salvar.
-4. Escolha o modelo `muse-spark-1.3` (padrão). Pago por uso:
-   Spark US$ 1,25 / 1M tokens de entrada, US$ 4,25 / 1M de saída.
-5. **Não** use variantes `-contributor` sem saber: elas são mais
-   baratas porque a Meta usa seus prompts/respostas para treinar.
+Notas honestas:
+- **Meta**: não use variantes `-contributor` sem saber — são mais
+  baratas porque a Meta usa prompts/respostas para treinar.
+- **Groq**: free tier sem cartão, com limites baixos de tokens/min.
+- **Cerebras**: sem free tier permanente (trial).
+- **Together**: catálogo rotativo; modelos são aposentados — se der
+  404, liste os modelos e escolha outro.
+- **Fireworks**: IDs exigem `accounts/fireworks/models/<nome>`.
+- **OpenRouter**: defina limite de crédito por chave no painel.
 
-## 3. Cerebras
+## Fallback (só com o seu consentimento)
 
-1. Abra https://cloud.cerebras.ai → **API Keys** → crie uma chave.
-2. No Nevi: Configurações → **Cerebras** → cole a chave → Salvar.
-3. Não há free tier permanente; há um trial de US$ 5 (30 dias,
-   após cadastrar pagamento).
+O fallback vem **desligado**. Em **Configurações → Fallback entre
+provedores** você pode ligar, autorizar quais provedores podem
+receber suas conversas e definir a ordem. Sem isso, se o provedor
+ativo falhar, nenhuma conversa vai para outro provedor. Quando o
+fallback acontece, o app avisa qual provedor respondeu. Atenção:
+fallback pode gerar custo nos provedores autorizados.
 
-## 4. Together AI
+## Se a chave for recusada
 
-1. Abra https://api.together.ai → **Settings → API Keys** → crie uma chave.
-2. No Nevi: Configurações → **Together AI** → cole a chave → Salvar.
-3. Novos usuários ganham US$ 5 em créditos.
-
-## 5. Fireworks AI
-
-1. Abra https://fireworks.ai/account/api-keys → crie uma chave (`fw_…`).
-2. No Nevi: Configurações → **Fireworks AI** → cole a chave → Salvar.
-3. Os modelos usam o formato `accounts/fireworks/models/<nome>`.
-
-## 6. OpenRouter
-
-1. Abra https://openrouter.ai/keys → crie uma chave (`sk-or-v1-…`).
-2. No Nevi: Configurações → **OpenRouter** → cole a chave → Salvar.
-3. Modelos gratuitos têm sufixo `:free` (ex.: `google/gemma-4-31b-it:free`).
-   **Defina um limite de crédito por chave** no painel da OpenRouter —
-   sem limite, um vazamento drena o saldo.
-
-## Alternar de provedor e fallback
-
-- O provedor padrão é o Groq. Para trocar, basta configurar a chave
-  do outro provedor em Configurações — **as conversas não são apagadas**.
-- Se o provedor principal falhar (429 / 5xx / sem conexão), o Nevi
-  tenta automaticamente o próximo provedor configurado, na ordem
-  definida em Configurações → Fallback (padrão: os demais provedores
-  configurados, na ordem da lista).
-- Para testar um provedor novo sem gastar: use Groq (free, sem cartão)
-  ou um modelo `:free` da OpenRouter.
-
-## Se a chave for recusada (401)
-
-- Confira se copiou a chave inteira, sem espaços.
-- Groq: a chave precisa começar com `gsk_`. Fireworks: `fw_…`.
-  OpenRouter: `sk-or-v1-…`.
-- Se o erro persistir, gere uma chave nova no painel do provedor
-  e apague a antiga no Nevi (Configurações → Apagar chave).
+- Use **Testar chave na API** para ver o erro exato do provedor.
+- Confira se copiou a chave inteira, sem espaços. Prefixos
+  (`gsk_`, `fw_`, `sk-or-v1-`) são dica de formato, não bloqueio.
+- 402 = créditos/pagamento. 404 = modelo aposentado/inexistente.
+- Se o cofre corromper, Configurações oferece **Recriar cofre de
+  chaves** sem apagar suas conversas.

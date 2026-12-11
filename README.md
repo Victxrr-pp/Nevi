@@ -4,32 +4,29 @@ O Nevi é uma inteligência artificial pessoal com personalidade forte, memória
 
 ## Status do Projeto
 - [x] Documentação e Planejamento
-- [x] Fase 1: Estrutura Android e Interface Base (concluída)
-- [x] Fase 2: Memória Local (Room Database) — parcial: histórico persistido, sem busca, sem sumarização, sem memória entre conversas
-- [x] Fase 3: Integração com APIs de IA (Groq) — parcial: chat com Groq funcionando, sem Gemini, sem streaming, sem voz
+- [x] Fase 1: Estrutura Android e Interface Base
+- [x] Fase 2: Memória Local (Room) — histórico persistido; sem busca, sem sumarização, sem memória entre conversas
+- [x] Fase 3: Multi-provedores — Meta Model API (Muse Spark), Groq, Cerebras, Together AI, Fireworks AI e OpenRouter, cada usuário com as próprias chaves (BYOK). Sem streaming, sem voz, sem visão nesta etapa.
 
-Estabilização P0 concluída na branch `estabilizacao/p0-correcoes`: envio sequencial sem duplicação, saudação persistida 1x (nunca enviada à Groq), erros separados da conversa, contexto limitado a 20 mensagens / max_tokens 1024, timeouts e tratamento de 429, migração de banco sem perda de dados, chave criptografada (DataStore + Tink + Keystore).
+Estabilização P0 na branch `estabilizacao/p0-correcoes` (run #90 verde). A branch `multi-provedores` integra as correções da P0 e a campanha de correção pós-auditoria de 11/12/2026 (P1–P17): fallback só com consentimento explícito, chave de cada provedor só enviada ao próprio provedor, seleção de provedor/modelo na UI, listagem de modelos onde a API documenta, validação de chave contra a API, cofre recuperável e testes unitários/HTTP simulado/SQLite real em JVM.
 
-## Limitação conhecida — backups
-Até existir um sistema próprio de backup criptografado, a chave da Groq e o histórico de conversas são **excluídos dos backups automáticos desprotegidos do Android** (`backup_rules.xml` / `data_extraction_rules.xml`). Isso protege a privacidade, mas significa que, se o aparelho for trocado ou resetado, o histórico e a chave **não são restaurados automaticamente** — a chave precisa ser digitada de novo nas configurações.
+## Privacidade e fallback
+- Nenhuma conversa é enviada a outro provedor sem consentimento explícito: o fallback vem **desligado** e só usa provedores autorizados pelo usuário, na ordem escolhida em Configurações. Quando outro provedor responde, o app avisa.
+- As chaves ficam criptografadas só no aparelho (DataStore + Tink AES-256-GCM + Android Keystore) e são excluídas dos backups automáticos desprotegidos, junto com o histórico. Trocar/resetar o aparelho exige digitar as chaves de novo.
+- Se o cofre corromper, Configurações oferece recriá-lo sem apagar as conversas (as chaves precisam ser digitadas de novo).
 
-## Criptografia da chave — implementada
-A biblioteca `androidx.security:security-crypto:1.1.0` foi verificada em 11/12/2026 e está **depreciada integralmente pelo Google, sem releases futuras**. Ela NÃO foi adotada. Foi implementado **DataStore Preferences 1.1.1 + Tink 1.24.0** (AES-256-GCM, chave mestra no Android Keystore). O artefato `datastore-tink` só existe no DataStore 1.3.0, que exige metadata Kotlin 2.2.0 e é incompatível com o Kotlin 2.0.0 do projeto (CI run #86: `Module was compiled with an incompatible version of Kotlin... metadata is 2.2.0, expected 2.0.0`). Para preservar a toolchain estável (Kotlin 2.0.0 / KSP / AGP 8.5.0 / Gradle 8.7 / Compose BOM 2024.06.00 / Room 2.6.1) sem atualização ampla, o serializer AEAD é implementado no próprio app (`NeviAeadSerializer`, mesma construção AES-256-GCM com associatedData por arquivo) sobre o DataStore 1.1.1. A chave Groq antiga em texto puro é migrada com segurança: gravada e validada na versão criptografada antes de apagar a antiga. O armazenamento é genérico por provedor (`ProviderId`), reutilizável para Meta, Groq, Cerebras, Together, Fireworks e OpenRouter — ver `docs/PROVIDERS.md`.
+## Criptografia da chave
+`androidx.security:security-crypto` está depreciado pelo Google e não foi adotado. Implementado: **DataStore Preferences 1.1.1 + Tink 1.24.0** com serializer AEAD próprio (`NeviAeadSerializer`), porque `datastore-tink` só existe no DataStore 1.3.0, incompatível com o Kotlin 2.0.0 do projeto. A chave Groq antiga em texto puro é migrada validando a cópia criptografada antes de apagar a antiga, sem sobrescrever uma chave diferente já existente no cofre.
 
-## Limitações conhecidas
-- **CI/build:** o workflow foi editado pelo GitHub web para rodar em `main`, `estabilizacao/**` e `multi-provedores` com `./gradlew testDebugUnitTest assembleDebug`. Runs #83/#84 falharam por falta do Gradle Wrapper, #85 por falta do `gradle-wrapper.jar` e #86 por incompatibilidade de metadata Kotlin do DataStore 1.3.0 (corrigida com DataStore 1.1.1 + serializer AEAD próprio). Build verde só é declarado com execução real aprovada e artefato presente.
-- **Migração 1→2:** o schema exato da v1 não é recuperável via API do GitHub, por isso a migração é defensiva (cria tabelas/colunas se faltarem, sem apagar linhas); o Room falha na validação em vez de apagar dados.
-- **Migração 2→3 (FK CASCADE + índice):** aplicada na branch de estabilização (banco v3, recriação de `messages` copiando todas as linhas); teste instrumentado de migração ainda pendente de ambiente de build.
-
-- **Testes instrumentados de migração:** não executados (MigrationTestHelper/SQLite real pendente de ambiente de build instrumentado).
-- **Testes reais dos provedores:** não feitos com chave real em runtime; nenhum provedor foi comprovado funcional em runtime ainda.
-- **Release/minify:** não ativado; só após o build Debug comprovado.
-- **gradlew:** pode ficar com modo 100644 no Git (o workflow faz `chmod +x ./gradlew`).
-- **Listagem de modelos (`GET /v1/models`):** não implementada. A lógica de fallback e de modelo por provedor existe (`ProviderManager`), mas ainda não há UI para configurar ordem de fallback nem escolher modelo.
-- **CI na branch `multi-provedores`:** pendente da edição do workflow e do upload do `gradle-wrapper.jar` pelo GitHub web; verde só com execução real e artefato presente.
+## Validação — o que está provado e o que não está
+- **Provado no CI** (`./gradlew testDebugUnitTest assembleDebug`): compilação, testes unitários, HTTP simulado (MockWebServer), migrações Room em SQLite real via JDBC e cofre DataStore+Tink em disco (JVM). Artefato `Nevi-Debug-APK` gerado a cada push.
+- **Não provado**: nenhum provedor foi chamado com chave real nesta campanha (nenhuma credencial real estava disponível); Android Keystore real e migração em aparelho dependem de teste instrumentado (`connectedDebugAndroidTest`, sem emulador no CI atual). O nível de validação por provedor está em `docs/PROVIDERS.md`.
+- **Release/minify**: não ativado — o CI só comprova Debug; ativar sem build release testado arriscaria quebrar Retrofit/Gson/Room/Tink. `versionCode=2`, `versionName=1.1.0`.
+- **Streaming/visão/ferramentas**: as APIs suportam em parte, mas a Nevi ainda não usa; a UI informa as capacidades por provedor sem prometer o que não existe.
+- **gradlew** pode ficar com modo 100644 no Git (o workflow faz `chmod +x ./gradlew`).
 
 ## Tecnologias
 - Kotlin + Jetpack Compose
 - Room (SQLite)
-- Retrofit (APIs)
+- Retrofit/OkHttp (APIs OpenAI-compatíveis)
 - DataStore Preferences + Tink (cofre de chaves criptografado)
