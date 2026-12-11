@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +106,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             viewModel.createNewChat()
                             scope.launch { drawerState.close() }
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("nevi_new_chat")
                     ) {
                         Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Novo Chat", tint = NeviCyan)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -175,10 +176,10 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }, modifier = Modifier.testTag("nevi_menu")) {
                         Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = neviAccent())
                     }
-                    IconButton(onClick = { showSettings = true }) {
+                    IconButton(onClick = { showSettings = true }, modifier = Modifier.testTag("nevi_open_settings")) {
                         Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = neviTextSecondary())
                     }
                 }
@@ -360,7 +361,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     OutlinedTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("nevi_message_field"),
                         placeholder = { Text("Digite algo...", color = neviTextSecondary()) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
@@ -376,6 +377,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     val hasText = inputText.isNotBlank()
                     Box(
                         modifier = Modifier
+                            .testTag("nevi_send")
                             .size(48.dp)
                             .alpha(if (hasText) 1f else 0.4f)
                             .shadow(

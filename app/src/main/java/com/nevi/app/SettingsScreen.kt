@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -44,6 +45,10 @@ private fun Context.findActivity(): Activity? {
     }
     return null
 }
+
+/** Slug estavel para testTags de provedor/modelo (sem efeito visual). */
+private fun neviTagSlug(value: String): String =
+    value.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
 @Composable
 private fun NeviCard(content: @Composable ColumnScope.() -> Unit) {
@@ -84,6 +89,7 @@ private fun ProviderChips(
                             color = if (isSelected) neviAccent() else neviBorder(),
                             shape = RoundedCornerShape(24.dp)
                         )
+                        .testTag("nevi_provider_chip_" + neviTagSlug(provider.displayName))
                         .clickable { onPick(provider) }
                         .padding(vertical = 12.dp, horizontal = 8.dp),
                     contentAlignment = Alignment.Center
@@ -171,7 +177,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("nevi_settings_back")) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = neviAccent())
             }
             Text(
@@ -228,6 +234,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                                     color = if (isSelectedMode) neviAccent() else neviBorder(),
                                     shape = RoundedCornerShape(24.dp)
                                 )
+                                .testTag("nevi_theme_" + modeValue)
                                 .clickable { NeviThemePreference.setMode(context, modeValue) }
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center
@@ -267,7 +274,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             OutlinedTextField(
                 value = modelText,
                 onValueChange = { modelText = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("nevi_model_field"),
                 label = { Text("Modelo de ${editingProvider.displayName}") },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -289,6 +296,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         saveMessage = "Modelo de ${editingProvider.displayName} salvo: $modelText"
                         saveError = null
                     },
+                    modifier = Modifier.testTag("nevi_save_model"),
                     enabled = modelText.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
                     shape = RoundedCornerShape(12.dp)
@@ -300,6 +308,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         saveMessage = "${editingProvider.displayName} agora é o provedor ativo."
                         saveError = null
                     },
+                    modifier = Modifier.testTag("nevi_use_provider"),
                     enabled = editingProvider != activeProvider,
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Usar este provedor") }
@@ -331,6 +340,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                             } finally { busy = false }
                         }
                     },
+                    modifier = Modifier.testTag("nevi_list_models"),
                     enabled = !busy,
                     shape = RoundedCornerShape(12.dp)
                 ) { Text(if (busy) "Buscando…" else "Listar modelos da ${editingProvider.displayName}") }
@@ -353,6 +363,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     fontSize = 14.sp,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("nevi_model_suggestion_" + neviTagSlug(model))
                         .clickable { modelText = model }
                         .padding(vertical = 6.dp)
                 )
@@ -409,11 +420,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it; saveMessage = null; saveError = null },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("nevi_key_field"),
                 label = { Text("Chave de ${editingProvider.displayName}") },
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
-                    IconButton(onClick = { showKey = !showKey }) {
+                    IconButton(onClick = { showKey = !showKey }, modifier = Modifier.testTag("nevi_toggle_key_visibility")) {
                         Icon(
                             if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                             contentDescription = if (showKey) "Ocultar chave" else "Mostrar chave",
@@ -460,7 +471,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp).testTag("nevi_save_key"),
                 colors = ButtonDefaults.buttonColors(containerColor = NeviNeonGreen),
                 shape = RoundedCornerShape(12.dp),
                 enabled = keyLoaded && apiKey.isNotBlank() && storeStatus != SecureStoreStatus.CORRUPT
@@ -492,7 +503,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         } finally { busy = false }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("nevi_test_key"),
                 shape = RoundedCornerShape(12.dp),
                 enabled = keyLoaded && !busy && apiKey.isNotBlank()
             ) { Text(if (busy) "Testando…" else "Testar chave na API") }
@@ -508,7 +519,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         refreshConfigured()
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("nevi_delete_key"),
                 shape = RoundedCornerShape(12.dp),
                 enabled = keyLoaded && editingProvider in configured
             ) { Text("Apagar chave de ${editingProvider.displayName}", color = Color(0xFFFF6B6B), fontSize = 15.sp) }
@@ -527,6 +538,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(
+                    modifier = Modifier.testTag("nevi_fallback_switch"),
                     checked = fallback.enabled,
                     onCheckedChange = { enabled ->
                         fallback = fallback.copy(enabled = enabled)
@@ -547,6 +559,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Checkbox(
+                        modifier = Modifier.testTag("nevi_fallback_provider_" + neviTagSlug(provider.displayName)),
                         checked = allowed,
                         enabled = fallback.enabled,
                         onCheckedChange = { checked ->
