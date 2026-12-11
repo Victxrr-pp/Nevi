@@ -163,8 +163,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoading.value = true
             try {
-                // Cofre criptografado (DataStore+Tink); suspend — sem leitura síncrona.
-                val apiKey = KeyManager.getApiKey(context)?.trim()
+                // Provedor selecionado (padrão: Groq). A chave vem do
+                // cofre criptografado (DataStore+Tink); suspend.
+                val selectedProvider = ProviderManager.getSelectedProvider(context)
+                val apiKey = KeyManager.getApiKey(context, selectedProvider)?.trim()
                 if (apiKey.isNullOrBlank()) {
                     errorState.value = GroqError.missingKey()
                     return@launch
@@ -182,24 +184,67 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val isFirstUserMessage = snapshot.count { it.role == "user" } == 1
 
                 // 3) Contexto: system + últimas 20, sem saudação, sem duplicar.
-                val request = ChatContext.buildRequest(snapshot)
-
-                val response = RetrofitClient.service.chat(
-                    auth = "Bearer $apiKey",
-                    request = request
+                // 4) Tentativas: provedor selecionado, depois fallback
+                //    configurável (só provedores com chave). Trocar de
+                //    provedor NUNCA apaga a conversa.
+                val configured = KeyManager.getConfiguredProviders(context)
+                val attempts = ProviderFallback.attempts(
+                    selectedProvider,
+                    configured,
+                    ProviderManager.getFallbackOrder(context, selectedProvider)
                 )
+                var lastError: GroqError? = null
+                var reply: Message? = null
+                var usedProvider = selectedProvider
+                for (provider in attempts) {
+                    val providerKey = if (provider == selectedProvider) apiKey
+                    else KeyManager.getApiKey(context, provider)?.trim()
+                    if (providerKey.isNullOrBlank()) continue
+                    val model = ProviderManager.getSelectedModel(context, provider)
+                    val request = ChatContext.buildRequest(snapshot, model)
+                    try {
+                        val response = AiClientFactory.getService(provider).chat(
+                            auth = "Bearer $providerKey",
+                            request = request
+                        )
+                        reply = response.choices.firstOrNull()?.message
+                        usedProvider = provider
+                        break
+                    } catch (e: HttpException) {
+                        val errorBody = try {
+                            e.response()?.errorBody()?.string()
+                        } catch (_: Exception) {
+                            null
+                        }
+                        lastError = GroqError.fromHttpCode(
+                            e.code(),
+                            e.response()?.header("Retry-After"),
+                            errorBody
+                        )
+                        // 401 (chave inválida) não adianta tentar outro
+                        // provedor com a mesma falha de autenticação do
+                        // primário? Na verdade cada provedor tem sua
+                        // chave — continua o fallback, exceto se for o
+                        // único provedor configurado.
+                        if (e.code() == 401 && attempts.size == 1) break
+                    } catch (e: IOException) {
+                        lastError = GroqError.network(e.message)
+                    } catch (e: Exception) {
+                        lastError = GroqError.unknown(e.message)
+                        break
+                    }
+                }
 
-                val reply = response.choices.firstOrNull()?.message
                 if (reply != null) {
                     msgDao.insertMessage(
                         MessageEntity(conversationId = chatId, role = "assistant", content = reply.content)
                     )
                 } else {
-                    errorState.value = GroqError.emptyResponse()
+                    errorState.value = lastError ?: GroqError.emptyResponse()
                 }
 
-                if (isFirstUserMessage) {
-                    generateChatTitle(chatId, userText, apiKey)
+                if (isFirstUserMessage && reply != null) {
+                    generateChatTitle(chatId, userText, apiKey, usedProvider)
                 }
             } catch (e: HttpException) {
                 val errorBody = try {
@@ -222,11 +267,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun generateChatTitle(chatId: Long, firstMessage: String, apiKey: String) {
+    private fun generateChatTitle(
+        chatId: Long,
+        firstMessage: String,
+        apiKey: String,
+        provider: ProviderId = ProviderId.GROQ
+    ) {
         viewModelScope.launch {
             try {
-                val request = ChatContext.buildTitleRequest(firstMessage)
-                val response = RetrofitClient.service.chat("Bearer $apiKey", request)
+                val model = ProviderManager.getSelectedModel(getApplication(), provider)
+                val request = ChatContext.buildTitleRequest(firstMessage, model)
+                val response = AiClientFactory.getService(provider).chat("Bearer $apiKey", request)
                 val title = response.choices.firstOrNull()?.message?.content?.trim()
 
                 if (!title.isNullOrBlank()) {

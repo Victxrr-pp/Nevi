@@ -15,20 +15,29 @@ data class ChatRequest(val model: String, val messages: List<Message>, val max_t
 data class Choice(val message: Message)
 data class ChatResponse(val choices: List<Choice>)
 
-interface GroqService {
-    @POST("openai/v1/chat/completions")
+/**
+ * Serviço de chat OpenAI-compatível — o MESMO contrato serve os 6
+ * provedores (Meta, Groq, Cerebras, Together, Fireworks, OpenRouter):
+ * `POST chat/completions` com baseUrl por provedor.
+ * Ver docs/PROVIDERS.md e AiProviderClient.kt.
+ */
+interface AiChatService {
+    @POST("chat/completions")
     suspend fun chat(
         @Header("Authorization") auth: String,
         @Body request: ChatRequest
     ): ChatResponse
 }
 
+/** Compatibilidade: o antigo GroqService é o serviço genérico. */
+typealias GroqService = AiChatService
+
 /**
  * Retry apenas para 429/5xx, com backoff e respeito ao Retry-After.
  * Não faz retry de erros de rede nem de 4xx (exceto 429).
  * O sleep é limitado: Retry-After é limitado a 30s aqui, backoff a 2s/4s.
  */
-private class RetryInterceptor : Interceptor {
+internal class RetryInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         var attempt = 0
         var lastResponse: Response? = null
@@ -54,18 +63,8 @@ private class RetryInterceptor : Interceptor {
 }
 
 object RetrofitClient {
-    val service: GroqService by lazy {
-        val okHttpClient = OkHttpClient.Builder()
-            .connectTimeout(NeviConfig.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(NeviConfig.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .writeTimeout(NeviConfig.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .addInterceptor(RetryInterceptor())
-            .build()
-        Retrofit.Builder()
-            .baseUrl("https://api.groq.com/")
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(GroqService::class.java)
+    /** Serviço padrão (Groq) — compatibilidade com o código P0. */
+    val service: AiChatService by lazy {
+        AiClientFactory.getService(ProviderId.GROQ)
     }
 }

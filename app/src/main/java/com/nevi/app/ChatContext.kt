@@ -26,21 +26,28 @@ object ChatContext {
         return listOf(system) + filtered
     }
 
-    fun buildRequest(history: List<Message>): ChatRequest {
+    fun buildRequest(history: List<Message>): ChatRequest =
+        buildRequest(history, NeviConfig.GROQ_MODEL)
+
+    /** Multi-provedores: o modelo é do provedor selecionado. */
+    fun buildRequest(history: List<Message>, model: String): ChatRequest {
         return ChatRequest(
-            model = NeviConfig.GROQ_MODEL,
+            model = model,
             messages = buildContext(history),
             max_tokens = NeviConfig.MAX_TOKENS
         )
     }
 
-    fun buildTitleRequest(firstMessage: String): ChatRequest {
+    fun buildTitleRequest(firstMessage: String): ChatRequest =
+        buildTitleRequest(firstMessage, NeviConfig.GROQ_MODEL)
+
+    fun buildTitleRequest(firstMessage: String, model: String): ChatRequest {
         val prompt = Message(
             "system",
             "Gere um título curto (máximo 4 palavras) para esta conversa baseada na mensagem do usuário. Responda APENAS com o título, sem aspas, sem pontos finais."
         )
         return ChatRequest(
-            model = NeviConfig.GROQ_MODEL,
+            model = model,
             messages = listOf(prompt, Message("user", firstMessage)),
             max_tokens = NeviConfig.TITLE_MAX_TOKENS
         )
