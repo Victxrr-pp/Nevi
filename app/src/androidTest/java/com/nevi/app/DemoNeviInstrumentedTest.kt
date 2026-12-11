@@ -16,7 +16,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
 import org.junit.Test
+import org.junit.runners.MethodSorters
 import org.junit.runner.RunWith
 import java.io.File
 
@@ -36,6 +38,13 @@ import java.io.File
  * - Conversa com resposta da Nevi NÃO é demonstrada aqui: sem chave real
  *   não há resposta de provedor. Isso depende das chaves do usuário no
  *   aparelho dele.
+ * - Duas fases (fase1/fase2): a instrumentação roda NO MESMO processo
+ *   do app, então `pm clear` e `am force-stop` de dentro do teste
+ *   matam o próprio teste (foi uma das causas do crash do run
+ *   Demonstracao #1). Quem limpa o estado e mata o processo entre as
+ *   fases é o workflow, de fora: pm clear antes da fase1 e
+ *   force-stop entre fase1 e fase2. Assim a persistência é provada
+ *   com morte real do processo, sem suicídio da instrumentação.
  * - A tela de Configurações usa FLAG_SECURE (proteção real contra
  *   captura). O screenshot 06a registra esse bloqueio como ele é. Para
  *   os demais screenshots de Configurações, este teste limpa a flag
@@ -43,6 +52,7 @@ import java.io.File
  *   continua protegido. Nenhum código de produção foi alterado.
  */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class DemoNeviInstrumentedTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -51,11 +61,10 @@ class DemoNeviInstrumentedTest {
 
     private val shotDir: File =
         File(context.getExternalFilesDir(null), "demo-screenshots").apply { mkdirs() }
-    private val logLines = mutableListOf<String>()
-
     private fun log(step: String) {
-        logLines += step
-        File(shotDir, "demo-log.txt").writeText(logLines.joinToString("\n") + "\n")
+        // Append: fase1 e fase2 rodam em processos separados (o workflow
+        // mata o processo entre elas) e compartilham o mesmo demo-log.txt.
+        File(shotDir, "demo-log.txt").appendText(step + "\n")
     }
 
     private fun shot(name: String) {
@@ -186,13 +195,13 @@ class DemoNeviInstrumentedTest {
     }
 
     @Test
-    fun demonstracaoCompleta() {
+    fun fase1DemonstracaoCompleta() {
         log("DEMONSTRACAO NEVI - emulador GitHub Actions - app real, sem chave real")
         log("pacote=${context.packageName}")
 
-        // Estado limpo, como primeira instalação.
-        device.executeShellCommand("pm clear ${context.packageName}")
-        Thread.sleep(1_000)
+        // Estado limpo é responsabilidade do workflow (pm clear de
+        // fora, antes da instrumentação): de dentro, o pm clear mata
+        // o processo do app = processo deste teste.
         launchApp()
 
         // 1) Abertura / tela principal
@@ -354,14 +363,19 @@ class DemoNeviInstrumentedTest {
         shot("24-fallback-ligado-autorizados")
         assertTrue("fallback nao ligou", ligou)
 
-        // 11) Persistência: voltar, fechar o processo e reabrir
+        // 11) Fim da fase1: voltar ao chat. O workflow mata o processo
+        // (am force-stop de fora) e roda a fase2 num processo novo.
         clickDesc("Voltar")
         Thread.sleep(1_000)
         shot("25-chat-antes-de-fechar")
         device.pressHome()
         Thread.sleep(800)
-        device.executeShellCommand("am force-stop ${context.packageName}")
-        Thread.sleep(1_000)
+        log("FIM DA FASE1 - workflow deve matar o processo e rodar a fase2")
+    }
+
+    @Test
+    fun fase2VerificacaoPersistencia() {
+        log("FASE2 - reabertura apos morte do processo (force-stop externo)")
         launchApp()
         val conversaPreservada = waitText("Oi Nevi, voce esta ai?", 30_000)
         log("conversa preservada apos relancar=$conversaPreservada")

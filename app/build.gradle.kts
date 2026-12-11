@@ -81,6 +81,11 @@ dependencies {
     testImplementation(libs.sqlite.jdbc)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
+    // AndroidJUnitRunner (testInstrumentationRunner) vive neste artefato.
+    // Sem ele o APK de teste compila (a classe só aparece como string),
+    // mas a instrumentação crasha ao instanciar o runner: foi a causa
+    // do "Process crashed" nos dois testes do run Demonstracao #1.
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.room.testing)
     // Demonstração prática no emulador (DemoNeviInstrumentedTest):
     // dirige a UI real e captura screenshots. Só teste, sem produção.
