@@ -9,8 +9,6 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.UiScrollable
-import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import com.nevi.app.data.AppDatabase
 import kotlinx.coroutines.flow.first
@@ -70,6 +68,7 @@ class DemoNeviInstrumentedTest {
     }
 
     private fun shot(name: String) {
+        closeNotificationShadeIfOpen()
         device.waitForIdle(2_000)
         Thread.sleep(600)
         val file = File(shotDir, "$name.png")
@@ -83,15 +82,66 @@ class DemoNeviInstrumentedTest {
     private fun waitDesc(desc: String, timeoutMs: Long = 20_000): Boolean =
         device.wait(Until.hasObject(By.descContains(desc)), timeoutMs)
 
-    private fun scrollToText(text: String) {
-        try {
-            UiScrollable(UiSelector().scrollable(true))
-                .setMaxSearchSwipes(30)
-                .scrollIntoView(UiSelector().textContains(text))
-        } catch (_: Exception) {
-            // Sem área rolável visível ou texto já na tela: segue e tenta clicar.
+    /**
+     * Fecha a cortina de notificacoes se ela estiver aberta (run #5: o
+     * swipe de busca do UiScrollable partia da borda superior e abriu a
+     * shade — Internet/Bluetooth/Do Not Disturb — escondendo o app; o
+     * screenshot 10 registrou a cortina e "Mostrar chave" nao foi
+     * encontrado). Com a shade aberta o pacote em primeiro plano e o
+     * SystemUI, nao o app; pressBack fecha so a cortina, sem navegar
+     * no app.
+     */
+    private fun closeNotificationShadeIfOpen() {
+        repeat(3) {
+            if (device.currentPackageName == context.packageName) return
+            log("cortina de notificacoes aberta (pacote=${device.currentPackageName}); fechando com pressBack")
+            device.pressBack()
+            device.waitForIdle(1_500)
+            Thread.sleep(400)
         }
-        device.waitForIdle(1_500)
+    }
+
+    /**
+     * Swipe vertical SEGURO: comeca e termina sempre entre 30% e 80% da
+     * altura da tela, nunca na borda superior (que abre a cortina de
+     * notificacoes) nem na inferior (gesto de home). Nenhum gesto da
+     * demonstracao pode partir das bordas.
+     */
+    private fun safeVerticalSwipe(fromFraction: Double, toFraction: Double) {
+        val w = device.displayWidth
+        val h = device.displayHeight
+        val fromY = (h * fromFraction.coerceIn(0.30, 0.80)).toInt()
+        val toY = (h * toFraction.coerceIn(0.30, 0.80)).toInt()
+        device.swipe(w / 2, fromY, w / 2, toY, 18)
+        device.waitForIdle(1_000)
+        Thread.sleep(350)
+        closeNotificationShadeIfOpen()
+    }
+
+    private fun textVisible(text: String): Boolean =
+        device.findObjects(By.textContains(text)).any { visibleCenter(it) }
+
+    /**
+     * Rola ate o texto ficar visivel SEM UiScrollable.scrollIntoView:
+     * aquele metodo busca nos dois sentidos com swipes proprios que
+     * partem da borda superior ao procurar para cima, abrindo a
+     * cortina de notificacoes (run #5). Aqui a busca e manual, so com
+     * swipes seguros no meio da tela: primeiro para baixo no conteudo
+     * (dedo sobe, revela o que esta abaixo), depois para cima no
+     * conteudo (dedo desce a partir de 38% da altura, revela o topo).
+     */
+    private fun scrollToText(text: String) {
+        closeNotificationShadeIfOpen()
+        if (textVisible(text)) return
+        repeat(5) {
+            safeVerticalSwipe(0.72, 0.38)
+            if (textVisible(text)) return
+        }
+        repeat(12) {
+            safeVerticalSwipe(0.38, 0.72)
+            if (textVisible(text)) return
+        }
+        device.waitForIdle(1_000)
     }
 
     private fun visibleCenter(obj: UiObject2): Boolean {
@@ -102,6 +152,7 @@ class DemoNeviInstrumentedTest {
     }
 
     private fun clickText(text: String, scroll: Boolean = false): Boolean {
+        closeNotificationShadeIfOpen()
         if (scroll) scrollToText(text)
         val candidates = device.findObjects(By.textContains(text))
             .filter { visibleCenter(it) }
@@ -117,6 +168,7 @@ class DemoNeviInstrumentedTest {
     }
 
     private fun clickDesc(desc: String): Boolean {
+        closeNotificationShadeIfOpen()
         if (!waitDesc(desc, 10_000)) {
             log("AVISO: descricao nao encontrada: $desc")
             return false
@@ -154,11 +206,9 @@ class DemoNeviInstrumentedTest {
      * descricoes/textos existam em SettingsScreen.kt.
      */
     private fun swipeUpContent() {
-        val w = device.displayWidth
-        val h = device.displayHeight
-        device.swipe(w / 2, (h * 0.75).toInt(), w / 2, (h * 0.35).toInt(), 20)
-        device.waitForIdle(1_500)
-        Thread.sleep(400)
+        // Mesmo gesto de antes, mas pelo caminho seguro (run #5): nunca
+        // partir da borda superior, e fechar a cortina se ela abrir.
+        safeVerticalSwipe(0.72, 0.38)
     }
 
     /**
