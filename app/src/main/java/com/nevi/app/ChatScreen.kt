@@ -9,10 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
@@ -47,10 +50,23 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     val messages = viewModel.messages
     val conversations = viewModel.conversations
     val isLoading = viewModel.isLoading.value
+    val error = viewModel.errorState.value
     val context = LocalContext.current
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    // Rolagem automática para a última mensagem (estabilização P0).
+    LaunchedEffect(messages.size, isLoading) {
+        if (messages.isNotEmpty()) {
+            try {
+                listState.animateScrollToItem(messages.size - 1)
+            } catch (_: Exception) {
+                // Lista ainda a compor; a próxima emissão rola de novo.
+            }
+        }
+    }
 
     if (showSettings) {
         SettingsScreen(onBack = { showSettings = false }, viewModel = viewModel)
@@ -101,7 +117,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(conversations) { chat ->
+                        items(conversations, key = { it.id }) { chat ->
                             val isSelected = viewModel.currentChatId.value == chat.id
                             Box(
                                 modifier = Modifier
@@ -186,12 +202,50 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // Erro separado das mensagens: banner diferenciado, nunca salvo
+                // como mensagem da Nevi e nunca enviado à Groq.
+                if (error != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF8B0000).copy(alpha = 0.25f))
+                            .border(1.dp, Color(0xFFFF6B6B).copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.Warning,
+                            contentDescription = "Erro",
+                            tint = Color(0xFFFF6B6B),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = error.userMessage,
+                            color = neviTextPrimary(),
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { viewModel.dismissError() }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Fechar erro",
+                                tint = neviTextSecondary(),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    items(messages) { msg ->
+                    items(messages, key = { it.id }) { msg ->
                         val isUser = msg.role == "user"
 
                         AnimatedVisibility(
