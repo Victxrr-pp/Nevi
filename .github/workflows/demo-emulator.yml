@@ -1,6 +1,6 @@
 name: Demonstracao Nevi no emulador
 
-# Demonstração prática v3 (correção do run Demonstracao #1, que falhou
+# Demonstração prática v4 — arquitetura anti-flake (run #9) (correção do run Demonstracao #1, que falhou
 # com "Process crashed" nos dois testes instrumentados):
 # - Causa 1: faltava o artefato androidx.test:runner no APK de teste
 #   (corrigido no build.gradle.kts/libs.versions.toml).
@@ -21,6 +21,9 @@ on:
     branches: [ "multi-provedores" ]
     paths:
       - "app/src/androidTest/**"
+      - "app/src/main/java/com/nevi/app/MainActivity.kt"
+      - "app/src/main/java/com/nevi/app/ChatScreen.kt"
+      - "app/src/main/java/com/nevi/app/SettingsScreen.kt"
       - "app/build.gradle.kts"
       - "gradle/libs.versions.toml"
       - ".github/workflows/demo-emulator.yml"
@@ -31,7 +34,7 @@ permissions:
 jobs:
   demo:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
 
     steps:
       - name: Checkout code
@@ -72,26 +75,55 @@ jobs:
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell pm clear com.nevi.app
             adb logcat -c
-            mkdir -p demo-screenshots
-            adb shell am instrument -w -e class 'com.nevi.app.DemoNeviInstrumentedTest#fase1DemonstracaoCompleta' com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee demo-fase1.txt || true
-            adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
-            adb shell am force-stop com.nevi.app
-            sleep 2
-            adb shell am instrument -w -e class 'com.nevi.app.DemoNeviInstrumentedTest#fase2VerificacaoPersistencia' com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee demo-fase2.txt || true
-            adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+            mkdir -p demo-screenshots resultados
+            FALHAS=0
+            run_classe() {
+              CLASSE="$1"; ROTULO="$2"
+              adb shell pm clear com.nevi.app
+              adb shell am instrument -w -e class "com.nevi.app.$CLASSE" com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee "resultados/$ROTULO.txt" || true
+              adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+              if grep -q "^OK (" "resultados/$ROTULO.txt"; then echo "PASSOU $ROTULO"; else echo "FALHOU $ROTULO"; FALHAS=$((FALHAS+1)); fi
+            }
+            run_persistencia() {
+              ROTULO="$1"
+              adb shell pm clear com.nevi.app
+              adb shell am instrument -w -e class com.nevi.app.DemoPersistenciaFase1Test com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee "resultados/$ROTULO-fase1.txt" || true
+              adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+              adb shell am force-stop com.nevi.app
+              sleep 2
+              adb shell am instrument -w -e class com.nevi.app.DemoPersistenciaFase2Test com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee "resultados/$ROTULO-fase2.txt" || true
+              adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+              if grep -q "^OK (" "resultados/$ROTULO-fase1.txt" && grep -q "^OK (" "resultados/$ROTULO-fase2.txt"; then echo "PASSOU $ROTULO"; else echo "FALHOU $ROTULO"; FALHAS=$((FALHAS+1)); fi
+            }
+            suite() {
+              PREFIXO="$1"
+              run_classe DemoAberturaNavegacaoTest "$PREFIXO-abertura"
+              run_classe DemoConfiguracoesChavesTest "$PREFIXO-chaves"
+              run_classe DemoConexaoGroqTest "$PREFIXO-conexao-groq"
+              run_classe DemoProvedoresModelosTest "$PREFIXO-provedores"
+              run_classe DemoFallbackTest "$PREFIXO-fallback"
+              run_classe DemoExclusaoVazamentoTest "$PREFIXO-exclusao-vazamento"
+              run_persistencia "$PREFIXO-persistencia"
+            }
+            echo "== TESTES ISOLADOS =="
+            suite isolado
+            echo "== SUITE COMPLETA 1/2 =="
+            suite suite1
+            echo "== SUITE COMPLETA 2/2 =="
+            suite suite2
             adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt || true
+            grep -q "^OK (" cofre-instrumentacao.txt || FALHAS=$((FALHAS+1))
             adb logcat -d > demo-logcat-bruto.txt || true
             grep -E 'com\.nevi\.app|AndroidRuntime|FATAL' demo-logcat-bruto.txt | sed 's/gsk_DEMO_FICTICIA_NAO_E_CHAVE_REAL/[CHAVE-FICTICIA-REDIGIDA]/g' > demo-logcat-filtrado.txt || true
             grep "DEMO_FICTICIA" demo-logcat-bruto.txt > demo-logcat-com-chave.txt || true
             grep -vE ' (UiDevice|UiObject2|TestRunner):' demo-logcat-com-chave.txt > demo-logcat-vazamento-real.txt || true
             echo "linhas com a chave ficticia: total=$(wc -l < demo-logcat-com-chave.txt) fora do framework de teste=$(wc -l < demo-logcat-vazamento-real.txt)" | tee verificacao-vazamento.txt
-            if [ -s demo-logcat-vazamento-real.txt ]; then echo "VAZAMENTO: chave ficticia no logcat fora do framework de teste (app/sistema)" | tee -a verificacao-vazamento.txt; else echo "OK: chave ficticia NAO encontrada no logcat do app/sistema (so, se houver, no log do proprio UiAutomator/TestRunner)" | tee -a verificacao-vazamento.txt; fi
-            rm -f demo-logcat-com-chave.txt demo-logcat-vazamento-real.txt
-            rm -f demo-logcat-bruto.txt
-            ls -la demo-screenshots/
-            grep -q "^OK (" demo-fase1.txt && grep -q "^OK (" demo-fase2.txt && grep -q "^OK (" cofre-instrumentacao.txt && grep -q "^OK:" verificacao-vazamento.txt
+            if [ -s demo-logcat-vazamento-real.txt ]; then echo "VAZAMENTO: chave ficticia no logcat fora do framework de teste (app/sistema)" | tee -a verificacao-vazamento.txt; FALHAS=$((FALHAS+1)); else echo "OK: chave ficticia NAO encontrada no logcat do app/sistema" | tee -a verificacao-vazamento.txt; fi
+            rm -f demo-logcat-com-chave.txt demo-logcat-vazamento-real.txt demo-logcat-bruto.txt
+            ls -la demo-screenshots/ resultados/
+            echo "TOTAL DE FALHAS: $FALHAS" | tee resultados/resumo.txt
+            test "$FALHAS" -eq 0
 
       - name: Upload screenshots da demonstracao
         if: always()
@@ -100,8 +132,7 @@ jobs:
           name: Nevi-Demo-Screenshots
           path: |
             demo-screenshots/
-            demo-fase1.txt
-            demo-fase2.txt
+            resultados/
             cofre-instrumentacao.txt
             verificacao-vazamento.txt
             demo-logcat-filtrado.txt
