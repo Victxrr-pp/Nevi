@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -139,12 +140,23 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Text(
-                                    text = chat.title,
-                                    color = if (isSelected) neviAccent() else neviTextPrimary(),
-                                    fontSize = 16.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = chat.title,
+                                        color = if (isSelected) neviAccent() else neviTextPrimary(),
+                                        fontSize = 16.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(onClick = { viewModel.deleteConversation(chat.id) }) {
+                                        Icon(
+                                            Icons.Outlined.Delete,
+                                            contentDescription = "Apagar conversa ${chat.title}",
+                                            tint = neviTextSecondary(),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -221,16 +233,53 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = error.userMessage,
-                            color = neviTextPrimary(),
-                            fontSize = 14.sp,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = error.userMessage,
+                                color = neviTextPrimary(),
+                                fontSize = 14.sp
+                            )
+                            if (!error.technicalDetail.isNullOrBlank()) {
+                                Text(
+                                    text = "Detalhe: ${error.technicalDetail}",
+                                    color = neviTextSecondary(),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
                         IconButton(onClick = { viewModel.dismissError() }) {
                             Icon(
                                 Icons.Filled.Close,
                                 contentDescription = "Fechar erro",
+                                tint = neviTextSecondary(),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                val fallbackNotice = viewModel.fallbackNotice.value
+                if (fallbackNotice != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(neviSurface().copy(alpha = 0.92f))
+                            .border(1.dp, neviBorder().copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = fallbackNotice,
+                            color = neviTextPrimary(),
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { viewModel.dismissFallbackNotice() }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Fechar aviso",
                                 tint = neviTextSecondary(),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -336,15 +385,19 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             )
                             .clip(CircleShape)
                             .background(UserBubbleGradient)
-                            .clickable(enabled = !isLoading && hasText) {
-                                viewModel.sendMessage(inputText, context)
-                                inputText = ""
+                            .clickable(enabled = isLoading || hasText) {
+                                if (isLoading) {
+                                    viewModel.cancelSending()
+                                } else {
+                                    viewModel.sendMessage(inputText, context)
+                                    inputText = ""
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Filled.Send,
-                            contentDescription = "Enviar",
+                            if (isLoading) Icons.Filled.Close else Icons.Filled.Send,
+                            contentDescription = if (isLoading) "Cancelar envio" else "Enviar",
                             tint = NeviDarkBackground,
                             modifier = Modifier.size(22.dp)
                         )
