@@ -58,6 +58,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
+    // Cofre de chaves: DataStore Preferences 1.3.0 + datastore-tink 1.3.0
+    // + Tink 1.24.0 (AES-256-GCM, chave mestra no Android Keystore).
+    // Verificado em 11/12/2026: compatível com minSdk 26, AGP 8.5.0,
+    // Kotlin 2.0.0. security-crypto NÃO foi usado (depreciado).
+    implementation(libs.datastore.preferences)
+    implementation(libs.datastore.tink)
+    implementation(libs.tink.android)
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit)
