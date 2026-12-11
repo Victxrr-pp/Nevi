@@ -218,7 +218,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         lastError = GroqError.fromHttpCode(
                             e.code(),
-                            e.response()?.header("Retry-After"),
+                            e.response()?.headers()?.get("Retry-After"),
                             errorBody
                         )
                         // 401 (chave inválida) não adianta tentar outro
@@ -254,7 +254,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 errorState.value = GroqError.fromHttpCode(
                     e.code(),
-                    e.response()?.header("Retry-After"),
+                    e.response()?.headers()?.get("Retry-After"),
                     errorBody
                 )
             } catch (e: IOException) {
