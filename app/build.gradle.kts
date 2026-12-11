@@ -82,4 +82,7 @@ dependencies {
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.room.testing)
+    // Demonstração prática no emulador (DemoNeviInstrumentedTest):
+    // dirige a UI real e captura screenshots. Só teste, sem produção.
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }

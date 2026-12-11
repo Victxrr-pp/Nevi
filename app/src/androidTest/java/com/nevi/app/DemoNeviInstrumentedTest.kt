@@ -1,0 +1,413 @@
+package com.nevi.app
+
+import android.content.Intent
+import android.view.WindowManager
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
+import androidx.test.uiautomator.Until
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * DEMONSTRAÇÃO PRÁTICA da Nevi no emulador (GitHub Actions).
+ *
+ * Dirige o aplicativo REAL (mesmo APK debug da branch) pela interface,
+ * com UiAutomator, e salva screenshots nomeados de cada etapa em
+ * getExternalFilesDir()/demo-screenshots para upload como artefato.
+ *
+ * Honestidade da demonstração:
+ * - Nenhuma chave real é usada. A única chave digitada é FICTÍCIA
+ *   ("gsk_DEMO_FICTICIA_NAO_E_CHAVE_REAL"), só para mostrar o fluxo de
+ *   salvar/mascarar/testar/apagar. O "Testar chave na API" faz a chamada
+ *   real ao provedor com essa chave inválida e o erro exibido é o erro
+ *   real da API/validação — nunca uma conexão bem-sucedida.
+ * - Conversa com resposta da Nevi NÃO é demonstrada aqui: sem chave real
+ *   não há resposta de provedor. Isso depende das chaves do usuário no
+ *   aparelho dele.
+ * - A tela de Configurações usa FLAG_SECURE (proteção real contra
+ *   captura). O screenshot 06a registra esse bloqueio como ele é. Para
+ *   os demais screenshots de Configurações, este teste limpa a flag
+ *   apenas na janela do emulador de demonstração — o app em uso normal
+ *   continua protegido. Nenhum código de produção foi alterado.
+ */
+@RunWith(AndroidJUnit4::class)
+class DemoNeviInstrumentedTest {
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+
+    private val shotDir: File =
+        File(context.getExternalFilesDir(null), "demo-screenshots").apply { mkdirs() }
+    private val logLines = mutableListOf<String>()
+
+    private fun log(step: String) {
+        logLines += step
+        File(shotDir, "demo-log.txt").writeText(logLines.joinToString("\n") + "\n")
+    }
+
+    private fun shot(name: String) {
+        device.waitForIdle(2_000)
+        Thread.sleep(600)
+        val file = File(shotDir, "$name.png")
+        val ok = device.takeScreenshot(file)
+        log("screenshot $name.png ok=$ok bytes=${if (file.exists()) file.length() else -1}")
+    }
+
+    private fun waitText(text: String, timeoutMs: Long = 20_000): Boolean =
+        device.wait(Until.hasObject(By.textContains(text)), timeoutMs)
+
+    private fun waitDesc(desc: String, timeoutMs: Long = 20_000): Boolean =
+        device.wait(Until.hasObject(By.descContains(desc)), timeoutMs)
+
+    private fun scrollToText(text: String) {
+        try {
+            UiScrollable(UiSelector().scrollable(true))
+                .setMaxSearchSwipes(30)
+                .scrollIntoView(UiSelector().textContains(text))
+        } catch (_: Exception) {
+            // Sem área rolável visível ou texto já na tela: segue e tenta clicar.
+        }
+        device.waitForIdle(1_500)
+    }
+
+    private fun visibleCenter(obj: UiObject2): Boolean {
+        val b = obj.visibleBounds
+        return b.width() > 0 && b.height() > 0 &&
+            b.centerY() in 0..device.displayHeight &&
+            b.centerX() in 0..device.displayWidth
+    }
+
+    private fun clickText(text: String, scroll: Boolean = false): Boolean {
+        if (scroll) scrollToText(text)
+        val candidates = device.findObjects(By.textContains(text))
+            .filter { visibleCenter(it) }
+        val target = candidates.firstOrNull { it.text == text } ?: candidates.firstOrNull()
+        if (target == null) {
+            log("AVISO: texto nao encontrado para clicar: $text")
+            return false
+        }
+        target.click()
+        device.waitForIdle(2_000)
+        Thread.sleep(400)
+        return true
+    }
+
+    private fun clickDesc(desc: String): Boolean {
+        if (!waitDesc(desc, 10_000)) {
+            log("AVISO: descricao nao encontrada: $desc")
+            return false
+        }
+        val target = device.findObjects(By.descContains(desc))
+            .firstOrNull { visibleCenter(it) }
+        if (target == null) {
+            log("AVISO: descricao fora da tela: $desc")
+            return false
+        }
+        target.click()
+        device.waitForIdle(2_000)
+        Thread.sleep(400)
+        return true
+    }
+
+    /** Campo editável mais próximo (abaixo) do rótulo informado. */
+    private fun fieldNearLabel(label: String): UiObject2? {
+        scrollToText(label)
+        val labelObj = device.findObjects(By.textContains(label))
+            .firstOrNull { visibleCenter(it) } ?: return null
+        val editables = device.findObjects(By.clazz("android.widget.EditText"))
+            .filter { visibleCenter(it) }
+        return editables.minByOrNull {
+            kotlin.math.abs(it.visibleBounds.centerY() - labelObj.visibleBounds.centerY())
+        }
+    }
+
+    private fun typeInField(label: String, value: String): Boolean {
+        val field = fieldNearLabel(label) ?: run {
+            log("AVISO: campo nao encontrado perto de: $label")
+            return false
+        }
+        field.click()
+        device.waitForIdle(1_000)
+        field.setText(value)
+        device.waitForIdle(1_000)
+        // Fecha o teclado sem sair da tela.
+        device.pressBack()
+        device.waitForIdle(1_000)
+        return true
+    }
+
+    private fun clickCheckboxFor(text: String): Boolean {
+        scrollToText(text)
+        val textObj = device.findObjects(By.textContains(text))
+            .firstOrNull { visibleCenter(it) } ?: return false
+        val boxes = device.findObjects(By.checkable(true))
+            .filter { visibleCenter(it) }
+        val box = boxes.minByOrNull {
+            kotlin.math.abs(it.visibleBounds.centerY() - textObj.visibleBounds.centerY())
+        } ?: return false
+        if (!box.isChecked) box.click()
+        device.waitForIdle(1_500)
+        return true
+    }
+
+    /** Limpa FLAG_SECURE só nesta janela do emulador de demonstração. */
+    private fun clearSecureFlagForDemo() {
+        instrumentation.runOnMainSync {
+            val activities = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+            activities.forEach {
+                it.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+        log("FLAG_SECURE limpa apenas no emulador de demonstracao para capturar Configuracoes")
+        Thread.sleep(400)
+    }
+
+    private fun launchApp() {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        context.startActivity(intent)
+        device.wait(Until.hasObject(By.pkg(context.packageName).depth(0)), 20_000)
+        device.waitForIdle(3_000)
+        Thread.sleep(1_500)
+    }
+
+    @Test
+    fun demonstracaoCompleta() {
+        log("DEMONSTRACAO NEVI - emulador GitHub Actions - app real, sem chave real")
+        log("pacote=${context.packageName}")
+
+        // Estado limpo, como primeira instalação.
+        device.executeShellCommand("pm clear ${context.packageName}")
+        Thread.sleep(1_000)
+        launchApp()
+
+        // 1) Abertura / tela principal
+        assertTrue(
+            "tela principal nao apareceu",
+            waitText("Nevi está", 30_000) || waitText("Olá, eu sou o Nevi", 5_000)
+        )
+        shot("01-abertura-tela-principal")
+
+        // 2) Drawer e nova conversa
+        assertTrue(clickDesc("Menu"))
+        assertTrue(waitText("Novo Chat"))
+        shot("02-drawer-conversas")
+        assertTrue(clickText("Novo Chat"))
+        Thread.sleep(1_000)
+        shot("03-nova-conversa")
+
+        // 3) Envio sem chave configurada -> erro real exibido
+        val field = device.findObjects(By.clazz("android.widget.EditText"))
+            .firstOrNull { visibleCenter(it) }
+        assertTrue("campo de mensagem nao encontrado", field != null)
+        field!!.click()
+        field.setText("Oi Nevi, voce esta ai?")
+        device.waitForIdle(1_000)
+        shot("04-mensagem-digitada")
+        assertTrue(clickDesc("Enviar"))
+        val semChave = waitText("esqueceu de me dar a chave", 30_000)
+        log("erro sem chave exibido=$semChave")
+        shot("05-erro-sem-chave")
+        assertTrue("erro de sem chave nao exibido", semChave)
+
+        // 4) Configurações (FLAG_SECURE real + captura da demonstração)
+        assertTrue(clickDesc("Configurações"))
+        assertTrue(waitText("Aparência"))
+        shot("06a-configuracoes-flag-secure-bloqueio-real")
+        clearSecureFlagForDemo()
+        shot("06-configuracoes-aparencia")
+
+        // Tema claro/escuro
+        clickText("Claro")
+        Thread.sleep(800)
+        shot("07-tema-claro")
+        clickText("Escuro")
+        Thread.sleep(800)
+        shot("08-tema-escuro")
+
+        // 5) Provedores: visão geral
+        scrollToText("Provedor ativo")
+        shot("09-provedores-visao-geral")
+
+        // 6) Groq: chave fictícia, máscara, mostrar/ocultar, salvar, testar, listar, modelo
+        clickText("Groq", scroll = true)
+        Thread.sleep(800)
+        scrollToText("Chave de Groq")
+        typeInField("Chave de Groq", "gsk_DEMO_FICTICIA_NAO_E_CHAVE_REAL")
+        scrollToText("Chave de Groq")
+        shot("10-groq-chave-ficticia-mascarada")
+        // Mostrar/ocultar sob controle: revela, confere pelo campo e
+        // oculta de novo SEM fotografar a chave revelada.
+        clickDesc("Mostrar chave")
+        val revelada = device.findObjects(By.textContains("DEMO_FICTICIA"))
+            .any { visibleCenter(it) }
+        log("mostrar chave revelou no campo (sem screenshot revelado)=$revelada")
+        clickDesc("Ocultar chave")
+        Thread.sleep(500)
+        val ocultaDeNovo = device.findObjects(By.textContains("DEMO_FICTICIA"))
+            .none { visibleCenter(it) }
+        log("ocultar chave mascarou de novo=$ocultaDeNovo")
+        shot("11-groq-chave-ficticia-mascarada-apos-mostrar-ocultar")
+        clickText("Salvar Chave", scroll = true)
+        val salvou = waitText("Chave salva criptografada", 20_000)
+        log("chave ficticia salva=$salvou")
+        shot("12-groq-chave-salva")
+        assertTrue("salvar chave ficticia falhou", salvou)
+
+        clickText("Testar chave na API", scroll = true)
+        val recusada = waitText("recusada", 60_000)
+        val semConexao = if (!recusada) waitText("erro na conexão", 5_000) else false
+        val aceita = waitText("aceita pela API", 1_000)
+        log("teste chave ficticia: recusada=$recusada semConexao=$semConexao aceita=$aceita")
+        shot("13-groq-teste-chave-ficticia-erro-real")
+        val vazouNaTela = device.findObjects(By.textContains("DEMO_FICTICIA"))
+            .any { visibleCenter(it) }
+        log("chave ficticia visivel na tela apos teste de conexao=$vazouNaTela")
+        assertTrue("chave ficticia vazou na interface", !vazouNaTela)
+        assertTrue("chave ficticia nao pode ser aceita", !aceita)
+        assertTrue("erro real do teste de chave nao exibido", recusada || semConexao)
+
+        scrollToText("Listar modelos da Groq")
+        clickText("Listar modelos da Groq", scroll = true)
+        val listagemFalhou = waitText("Não consegui listar", 60_000) ||
+            waitText("não retornou modelos", 5_000)
+        log("listagem de modelos com chave ficticia falhou como esperado=$listagemFalhou")
+        shot("14-groq-listagem-modelos-sem-chave-real")
+
+        scrollToText("Modelo de Groq")
+        clickText("openai/gpt-oss-120b", scroll = true)
+        clickText("Salvar modelo", scroll = true)
+        val modeloSalvo = waitText("Modelo de Groq salvo", 10_000)
+        log("modelo Groq salvo=$modeloSalvo")
+        shot("15-groq-modelo-selecionado")
+
+        // 7) Demais provedores, um a um
+        val outros = listOf(
+            "Meta Model API" to "16-provedor-meta-model-api",
+            "Cerebras" to "17-provedor-cerebras",
+            "Together AI" to "18-provedor-together-ai",
+            "Fireworks AI" to "19-provedor-fireworks-ai",
+            "OpenRouter" to "20-provedor-openrouter"
+        )
+        for ((nome, foto) in outros) {
+            scrollToText("Provedor ativo")
+            clickText(nome, scroll = true)
+            Thread.sleep(900)
+            val editando = waitText("Modelo de $nome", 10_000)
+            log("editando provedor $nome=$editando")
+            shot(foto)
+        }
+
+        // 8) Meta: modelo conhecido manual + tornar ativo (persistência)
+        scrollToText("Provedor ativo")
+        clickText("Meta Model API", scroll = true)
+        Thread.sleep(800)
+        clickText("muse-spark-1.2", scroll = true)
+        clickText("Salvar modelo", scroll = true)
+        waitText("Modelo de Meta Model API salvo", 10_000)
+        scrollToText("Usar este provedor")
+        clickText("Usar este provedor", scroll = true)
+        val metaAtiva = waitText("Meta Model API agora é o provedor ativo", 10_000)
+        log("meta virou provedor ativo=$metaAtiva")
+        shot("21-meta-ativa-modelo-manual")
+
+        // 9) Apagar a chave fictícia da Groq
+        scrollToText("Provedor ativo")
+        clickText("Groq", scroll = true)
+        Thread.sleep(800)
+        clickText("Apagar chave de Groq", scroll = true)
+        val apagou = waitText("Chave de Groq apagada", 20_000)
+        log("chave ficticia apagada=$apagou")
+        shot("22-groq-chave-apagada")
+        assertTrue("apagar chave ficticia falhou", apagou)
+
+        // 10) Fallback com consentimento
+        scrollToText("Fallback entre provedores")
+        shot("23-fallback-desligado-por-padrao")
+        val switches = device.findObjects(By.checkable(true))
+            .filter { visibleCenter(it) }
+        // O primeiro checkable visível nesta área é o Switch do fallback.
+        val switchFallback = switches.minByOrNull { it.visibleBounds.top }
+        assertTrue("switch de fallback nao encontrado", switchFallback != null)
+        if (!switchFallback!!.isChecked) switchFallback.click()
+        device.waitForIdle(1_500)
+        val ligou = waitText("Fallback ligado", 10_000)
+        log("fallback ligado=$ligou")
+        clickCheckboxFor("Groq (sem chave)")
+        clickCheckboxFor("Cerebras (sem chave)")
+        Thread.sleep(800)
+        scrollToText("Fallback entre provedores")
+        shot("24-fallback-ligado-autorizados")
+        assertTrue("fallback nao ligou", ligou)
+
+        // 11) Persistência: voltar, fechar o processo e reabrir
+        clickDesc("Voltar")
+        Thread.sleep(1_000)
+        shot("25-chat-antes-de-fechar")
+        device.pressHome()
+        Thread.sleep(800)
+        device.executeShellCommand("am force-stop ${context.packageName}")
+        Thread.sleep(1_000)
+        launchApp()
+        val conversaPreservada = waitText("Oi Nevi, voce esta ai?", 30_000)
+        log("conversa preservada apos relancar=$conversaPreservada")
+        shot("26-reabertura-conversa-preservada")
+        assertTrue("conversa nao preservada apos relancar", conversaPreservada)
+
+        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        assertEquals(
+            "muse-spark-1.2",
+            ProviderManager.getSelectedModel(context, ProviderId.META)
+        )
+        val fallback = ProviderManager.getFallbackSettings(context)
+        assertTrue("fallback nao persistiu ligado", fallback.enabled)
+        assertTrue(
+            "autorizados nao persistiram: ${fallback.allowedOrder}",
+            fallback.allowedOrder.containsAll(listOf(ProviderId.GROQ, ProviderId.CEREBRAS))
+        )
+        runBlocking {
+            assertNull(KeyManager.getApiKey(context, ProviderId.GROQ))
+        }
+        log("persistencia conferida: provedor=META modelo=muse-spark-1.2 fallback=${fallback.allowedOrder}")
+
+        assertTrue(clickDesc("Configurações"))
+        assertTrue(waitText("Aparência"))
+        clearSecureFlagForDemo()
+        scrollToText("Ativo agora")
+        val ativoMeta = waitText("Ativo agora: Meta Model API", 10_000)
+        log("configuracoes reabrem no provedor persistido=$ativoMeta")
+        shot("27-persistencia-configuracoes")
+        scrollToText("Fallback entre provedores")
+        shot("28-persistencia-fallback")
+
+        // Verificação de não-vazamento nos logs do aparelho.
+        val logcat = try {
+            device.executeShellCommand("logcat -d -t 2000")
+        } catch (e: Exception) {
+            log("logcat nao capturavel: ${e.message}")
+            ""
+        }
+        val vazouNoLog = logcat.contains("DEMO_FICTICIA")
+        log("chave ficticia encontrada no logcat=$vazouNoLog (linhas verificadas=${logcat.lines().size})")
+        assertTrue("chave ficticia vazou no logcat", !vazouNoLog)
+
+        log("FIM DA DEMONSTRACAO")
+        log("Real: interface, navegacao, erro sem chave, cofre, selecao, fallback, persistencia.")
+        log("Simulado/ficticio: a chave digitada. Erro do teste de chave e real, conexao com sucesso nao foi demonstrada.")
+        log("Depende do aparelho/chaves do usuario: conversa com resposta, portugues, historico com provedor real.")
+    }
+}
