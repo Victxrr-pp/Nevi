@@ -16,7 +16,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Nenhuma linha existente é apagada. Se a v1 tiver outras diferenças
  * de schema, o Room vai falhar na validação em vez de apagar dados
  * silenciosamente — o que é o comportamento seguro desejado.
- * A migração 2 -> 3 (FK CASCADE + índice) está em MigrationsV3.
  */
 val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -39,5 +38,36 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
                 "ALTER TABLE `messages` ADD COLUMN `conversationId` INTEGER NOT NULL DEFAULT 0"
             )
         }
+    }
+}
+
+/**
+ * Migração 2 -> 3: FK CASCADE + índice em conversationId.
+ * Recria a tabela `messages` com a foreign key (apagar uma conversa
+ * apaga as mensagens dela) e o índice. Copia TODAS as linhas — nenhuma
+ * mensagem é apagada. Se a cópia falhar, a migração falha e o Room
+ * não abre o banco em estado parcial.
+ */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `messages_new` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`conversationId` INTEGER NOT NULL, " +
+                "`role` TEXT NOT NULL, `content` TEXT NOT NULL, " +
+                "`timestamp` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`conversationId`) REFERENCES `conversations`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)"
+        )
+        db.execSQL(
+            "INSERT INTO `messages_new` (`id`, `conversationId`, `role`, `content`, `timestamp`) " +
+                "SELECT `id`, `conversationId`, `role`, `content`, `timestamp` FROM `messages`"
+        )
+        db.execSQL("DROP TABLE IF EXISTS `messages`")
+        db.execSQL("ALTER TABLE `messages_new` RENAME TO `messages`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_messages_conversationId` " +
+                "ON `messages` (`conversationId`)"
+        )
     }
 }

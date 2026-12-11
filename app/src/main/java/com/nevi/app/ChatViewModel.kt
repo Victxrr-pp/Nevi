@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.nevi.app.data.AppDatabase
 import com.nevi.app.data.ConversationEntity
 import com.nevi.app.data.MessageEntity
+import androidx.room.withTransaction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -119,13 +120,31 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAllMemory() {
         viewModelScope.launch {
-            msgDao.clearAll()
-            convDao.deleteAllConversations()
+            // Limpeza numa única transação: ou apaga tudo, ou nada.
+            db.withTransaction {
+                msgDao.clearAll()
+                convDao.deleteAllConversations()
+            }
             greetingSeeded.clear()
             errorState.value = null
             currentChatId.value = null
             val newChatId = createChatWithGreeting()
             selectChat(newChatId)
+        }
+    }
+
+    /** Apaga uma conversa; as mensagens vão junto (FK CASCADE, v3). */
+    fun deleteConversation(chatId: Long) {
+        viewModelScope.launch {
+            val wasCurrent = currentChatId.value == chatId
+            convDao.deleteConversationById(chatId)
+            greetingSeeded.remove(chatId)
+            if (wasCurrent) {
+                currentChatId.value = null
+                val remaining = conversations.firstOrNull()
+                if (remaining != null) selectChat(remaining.id)
+                else createNewChat()
+            }
         }
     }
 
