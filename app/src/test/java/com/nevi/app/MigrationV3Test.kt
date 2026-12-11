@@ -81,8 +81,15 @@ class MigrationV3Test {
             java.lang.Long.TYPE,
             ConversationEntity::class.java.getDeclaredField("id").type
         )
-        // FK real gerada pela migração.
-        val create = captureMigration23Sql().first { it.contains("messages_new") }
+        // FK real gerada pela migração. Seleciona o CREATE TABLE
+        // explicitamente: desde o P10 a migração começa removendo um
+        // eventual resíduo com DROP TABLE IF EXISTS `messages_new`,
+        // que também contém "messages_new" e vinha antes do CREATE —
+        // pegar o primeiro statement com "messages_new" capturava o
+        // DROP e quebrava esta asserção (CI run #95), mesmo com a FK
+        // CASCADE presente no CREATE.
+        val create = captureMigration23Sql()
+            .first { it.contains("CREATE TABLE `messages_new`") }
         assertTrue(create.contains("CREATE TABLE `messages_new`"))
         assertTrue(
             create.contains(
