@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [MessageEntity::class, ConversationEntity::class], version = 2, exportSchema = false)
+@Database(entities = [MessageEntity::class, ConversationEntity::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
     abstract fun conversationDao(): ConversationDao
@@ -21,8 +21,9 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "nevi_database"
                 )
-                .fallbackToDestructiveMigration() // Apaga o banco antigo para evitar erros nesta fase
-                .build()
+                    // NUNCA fallbackToDestructiveMigration: perderia o histórico.
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
                 INSTANCE = instance
                 instance
             }

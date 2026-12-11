@@ -1,0 +1,43 @@
+package com.nevi.app.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Migração 1 -> 2, sem perda de dados (substitui fallbackToDestructiveMigration).
+ *
+ * Limitação conhecida e documentada: o schema exato da v1 não é
+ * recuperável via API do GitHub (get_file_contents só aceita branch/tag,
+ * não SHA de commit antigo), por isso esta migração é defensiva:
+ * - cria a tabela `conversations` se ela ainda não existir;
+ * - adiciona a coluna `conversationId` em `messages` apenas se ela
+ *   ainda não existir (é a mudança indicada pelo comentário
+ *   "NOVO: Liga a mensagem ao chat" em MessageEntity).
+ * Nenhuma linha existente é apagada. Se a v1 tiver outras diferenças
+ * de schema, o Room vai falhar na validação em vez de apagar dados
+ * silenciosamente — o que é o comportamento seguro desejado.
+ * A migração 2 -> 3 (FK CASCADE + índice) está em MigrationsV3.
+ */
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `conversations` " +
+                "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`title` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)"
+        )
+        var hasConversationId = false
+        db.query("PRAGMA table_info(`messages`)").use { cursor ->
+            val nameIndex = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameIndex >= 0 && cursor.getString(nameIndex) == "conversationId") {
+                    hasConversationId = true
+                }
+            }
+        }
+        if (!hasConversationId) {
+            db.execSQL(
+                "ALTER TABLE `messages` ADD COLUMN `conversationId` INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+    }
+}
