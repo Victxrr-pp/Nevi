@@ -1,6 +1,6 @@
 name: Demonstracao Nevi no emulador
 
-# Demonstração prática v2 (correção do run Demonstracao #1, que falhou
+# Demonstração prática v3 (correção do run Demonstracao #1, que falhou
 # com "Process crashed" nos dois testes instrumentados):
 # - Causa 1: faltava o artefato androidx.test:runner no APK de teste
 #   (corrigido no build.gradle.kts/libs.versions.toml).
@@ -84,7 +84,11 @@ jobs:
             adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt || true
             adb logcat -d > demo-logcat-bruto.txt || true
             grep -E 'com\.nevi\.app|AndroidRuntime|FATAL' demo-logcat-bruto.txt | sed 's/gsk_DEMO_FICTICIA_NAO_E_CHAVE_REAL/[CHAVE-FICTICIA-REDIGIDA]/g' > demo-logcat-filtrado.txt || true
-            if grep -q "DEMO_FICTICIA" demo-logcat-bruto.txt; then echo "VAZAMENTO: chave ficticia encontrada no logcat" | tee verificacao-vazamento.txt; else echo "OK: chave ficticia NAO encontrada no logcat" | tee verificacao-vazamento.txt; fi
+            grep "DEMO_FICTICIA" demo-logcat-bruto.txt > demo-logcat-com-chave.txt || true
+            grep -vE ' (UiDevice|UiObject2|TestRunner):' demo-logcat-com-chave.txt > demo-logcat-vazamento-real.txt || true
+            echo "linhas com a chave ficticia: total=$(wc -l < demo-logcat-com-chave.txt) fora do framework de teste=$(wc -l < demo-logcat-vazamento-real.txt)" | tee verificacao-vazamento.txt
+            if [ -s demo-logcat-vazamento-real.txt ]; then echo "VAZAMENTO: chave ficticia no logcat fora do framework de teste (app/sistema)" | tee -a verificacao-vazamento.txt; else echo "OK: chave ficticia NAO encontrada no logcat do app/sistema (so, se houver, no log do proprio UiAutomator/TestRunner)" | tee -a verificacao-vazamento.txt; fi
+            rm -f demo-logcat-com-chave.txt demo-logcat-vazamento-real.txt
             rm -f demo-logcat-bruto.txt
             ls -la demo-screenshots/
             grep -q "^OK (" demo-fase1.txt && grep -q "^OK (" demo-fase2.txt && grep -q "^OK (" cofre-instrumentacao.txt && grep -q "^OK:" verificacao-vazamento.txt
