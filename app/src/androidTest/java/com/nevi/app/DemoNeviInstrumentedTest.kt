@@ -1,6 +1,7 @@
 package com.nevi.app
 
 import android.content.Intent
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -76,10 +77,10 @@ class DemoNeviInstrumentedTest {
         log("screenshot $name.png ok=$ok bytes=${if (file.exists()) file.length() else -1}")
     }
 
-    private fun waitText(text: String, timeoutMs: Long = 20_000): Boolean =
+    private fun waitText(text: String, timeoutMs: Long = 8_000): Boolean =
         device.wait(Until.hasObject(By.textContains(text)), timeoutMs)
 
-    private fun waitDesc(desc: String, timeoutMs: Long = 20_000): Boolean =
+    private fun waitDesc(desc: String, timeoutMs: Long = 8_000): Boolean =
         device.wait(Until.hasObject(By.descContains(desc)), timeoutMs)
 
     /**
@@ -92,13 +93,43 @@ class DemoNeviInstrumentedTest {
      * no app.
      */
     private fun closeNotificationShadeIfOpen() {
-        repeat(3) {
+        ensureAppForeground()
+    }
+
+    /**
+     * Garante o app em primeiro plano SEM pressBack em loop (run #6: o
+     * app saiu para o launcher e o detector antigo tratava qualquer
+     * pacote != app como cortina, apertando Back dezenas de vezes no
+     * launcher sem relancar nada, queimando 380s).
+     * - App em primeiro plano: nada a fazer.
+     * - SystemUI (cortina de notificacoes de verdade): pressBack no
+     *   maximo 2 vezes, conferindo apos cada uma.
+     * - Launcher/qualquer outro pacote: relanca o app pelo launch
+     *   intent SEM CLEAR_TASK (traz a tarefa existente de volta, se
+     *   ela ainda existir) e espera o pacote voltar, com limite.
+     */
+    private fun ensureAppForeground() {
+        val pkg = device.currentPackageName
+        if (pkg == context.packageName) return
+        if (pkg == "com.android.systemui") {
+            repeat(2) {
+                if (device.currentPackageName == context.packageName) return
+                log("cortina de notificacoes aberta (SystemUI); fechando com pressBack")
+                device.pressBack()
+                device.waitForIdle(1_000)
+                Thread.sleep(300)
+            }
             if (device.currentPackageName == context.packageName) return
-            log("cortina de notificacoes aberta (pacote=${device.currentPackageName}); fechando com pressBack")
-            device.pressBack()
-            device.waitForIdle(1_500)
-            Thread.sleep(400)
         }
+        log("app fora de primeiro plano (pacote=${device.currentPackageName}); relancando pelo launch intent")
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (intent != null) context.startActivity(intent)
+        val voltou = device.wait(
+            Until.hasObject(By.pkg(context.packageName).depth(0)), 10_000
+        )
+        device.waitForIdle(1_500)
+        log("relancamento: app em primeiro plano=$voltou pacote=${device.currentPackageName}")
     }
 
     /**
@@ -133,11 +164,11 @@ class DemoNeviInstrumentedTest {
     private fun scrollToText(text: String) {
         closeNotificationShadeIfOpen()
         if (textVisible(text)) return
-        repeat(5) {
+        repeat(4) {
             safeVerticalSwipe(0.72, 0.38)
             if (textVisible(text)) return
         }
-        repeat(12) {
+        repeat(8) {
             safeVerticalSwipe(0.38, 0.72)
             if (textVisible(text)) return
         }
@@ -169,7 +200,7 @@ class DemoNeviInstrumentedTest {
 
     private fun clickDesc(desc: String): Boolean {
         closeNotificationShadeIfOpen()
-        if (!waitDesc(desc, 10_000)) {
+        if (!waitDesc(desc, 5_000)) {
             log("AVISO: descricao nao encontrada: $desc")
             return false
         }
@@ -192,10 +223,36 @@ class DemoNeviInstrumentedTest {
      * visivel e o UiAutomator nao encontra a descricao, embora ela exista
      * no codigo). pressBack com teclado aberto fecha so o teclado.
      */
+    /** Teclado virtual comprovadamente visivel nesta janela? */
+    private fun keyboardVisible(): Boolean {
+        var visible = false
+        try {
+            instrumentation.runOnMainSync {
+                val activity = ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED).firstOrNull()
+                val insets = activity?.window?.decorView?.rootWindowInsets
+                visible = insets?.isVisible(WindowInsets.Type.ime()) == true
+            }
+        } catch (e: Exception) {
+            log("keyboardVisible nao verificavel: ${e.message}")
+        }
+        return visible
+    }
+
     private fun hideKeyboard() {
+        // Run #6: typeInField ja apertava Back e hideKeyboard apertava
+        // de novo; o primeiro Back escondeu o teclado (logcat:
+        // HIDE_SOFT_INPUT_BY_BACK_KEY) e o segundo FECHOU a tarefa do
+        // app (transicao CLOSE -> launcher). Back so com o teclado
+        // comprovadamente aberto, uma unica vez.
+        if (!keyboardVisible()) {
+            log("hideKeyboard: teclado ja fechado, sem pressBack")
+            return
+        }
         device.pressBack()
-        device.waitForIdle(1_500)
-        Thread.sleep(500)
+        device.waitForIdle(1_000)
+        Thread.sleep(300)
+        ensureAppForeground()
     }
 
     /**
@@ -244,9 +301,8 @@ class DemoNeviInstrumentedTest {
         device.waitForIdle(1_000)
         field.setText(value)
         device.waitForIdle(1_000)
-        // Fecha o teclado sem sair da tela.
-        device.pressBack()
-        device.waitForIdle(1_000)
+        // Fecha o teclado sem sair da tela (so se ele estiver aberto).
+        hideKeyboard()
         return true
     }
 
