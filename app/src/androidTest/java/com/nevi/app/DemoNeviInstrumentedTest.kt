@@ -182,6 +182,46 @@ class DemoNeviInstrumentedTest {
             b.centerX() in 0..device.displayWidth
     }
 
+
+    private fun descVisible(desc: String): Boolean =
+        device.findObjects(By.descContains(desc)).any { visibleCenter(it) }
+
+    /**
+     * Volta das Configuracoes ao chat de forma robusta (run #8: o teste
+     * rolou ate "Aparencia" ficar visivel e procurou "Voltar", mas o
+     * cabecalho com a seta fica ACIMA do cartao Aparencia na coluna
+     * rolavel — Aparencia visivel nao garante Voltar na tela, e a
+     * descricao nao foi encontrada). Agora: fecha o teclado, rola o
+     * conteudo para baixo (dedo desce no meio da tela, revelando o
+     * topo) ate a descricao "Voltar" estar visivel e clica nela; se
+     * mesmo assim nao aparecer, um unico pressBack seguro (app em
+     * primeiro plano, teclado fechado). Nos dois caminhos, confirma a
+     * chegada ao chat pelo botao Enviar/campo de mensagem.
+     */
+    private fun backToChat(): Boolean {
+        ensureAppForeground()
+        hideKeyboard()
+        repeat(10) {
+            if (descVisible("Voltar")) {
+                if (clickDesc("Voltar")) {
+                    device.waitForIdle(1_500)
+                    Thread.sleep(500)
+                    return waitDesc("Enviar", 8_000) || waitText("Digite algo", 3_000)
+                }
+            }
+            safeVerticalSwipe(0.38, 0.72)
+        }
+        log("Voltar nao apareceu apos rolar ao topo; pressBack unico seguro")
+        ensureAppForeground()
+        hideKeyboard()
+        if (device.currentPackageName != context.packageName) return false
+        device.pressBack()
+        device.waitForIdle(1_500)
+        Thread.sleep(500)
+        ensureAppForeground()
+        return waitDesc("Enviar", 8_000) || waitText("Digite algo", 3_000)
+    }
+
     private fun clickText(text: String, scroll: Boolean = false): Boolean {
         closeNotificationShadeIfOpen()
         if (scroll) scrollToText(text)
@@ -455,9 +495,7 @@ class DemoNeviInstrumentedTest {
         // chave, NAO e persistida por design: sendMessageLocked retorna
         // no erro de chave ausente antes de inserir — run #3 provou isso:
         // a fase2 nao a encontrou porque ela nunca foi salva.)
-        scrollToText("Aparência")
-        assertTrue(clickDesc("Voltar"))
-        Thread.sleep(800)
+        assertTrue("nao conseguiu voltar ao chat (6b)", backToChat())
         val field2 = device.findObjects(By.clazz("android.widget.EditText"))
             .firstOrNull { visibleCenter(it) }
         assertTrue("campo de mensagem nao encontrado (6b)", field2 != null)
@@ -489,6 +527,7 @@ class DemoNeviInstrumentedTest {
         clickText("Salvar modelo", scroll = true)
         val modeloSalvo = waitText("Modelo de Groq salvo", 10_000)
         log("modelo Groq salvo=$modeloSalvo")
+        assertTrue("modelo Groq nao salvou", modeloSalvo)
         shot("15-groq-modelo-selecionado")
 
         // 7) Demais provedores, um a um
@@ -505,6 +544,7 @@ class DemoNeviInstrumentedTest {
             Thread.sleep(900)
             val editando = waitText("Modelo de $nome", 10_000)
             log("editando provedor $nome=$editando")
+            assertTrue("nao abriu edicao de $nome", editando)
             shot(foto)
         }
 
@@ -519,6 +559,7 @@ class DemoNeviInstrumentedTest {
         clickText("Usar este provedor", scroll = true)
         val metaAtiva = waitText("Meta Model API agora é o provedor ativo", 10_000)
         log("meta virou provedor ativo=$metaAtiva")
+        assertTrue("Meta nao virou provedor ativo", metaAtiva)
         shot("21-meta-ativa-modelo-manual")
 
         // 9) Apagar a chave fictícia da Groq
@@ -555,9 +596,7 @@ class DemoNeviInstrumentedTest {
 
         // 11) Fim da fase1: voltar ao chat. O workflow mata o processo
         // (am force-stop de fora) e roda a fase2 num processo novo.
-        scrollToText("Aparência")
-        clickDesc("Voltar")
-        Thread.sleep(1_000)
+        assertTrue("nao conseguiu voltar ao chat no fim da fase1", backToChat())
         shot("25-chat-antes-de-fechar")
         device.pressHome()
         Thread.sleep(800)
