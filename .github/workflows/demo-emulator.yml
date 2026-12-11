@@ -1,9 +1,17 @@
 name: Demonstracao Nevi no emulador
 
-# Demonstração prática: roda o app real num emulador Android aqui no
-# GitHub Actions (os runners têm KVM), dirige a interface com o teste
-# instrumentado DemoNeviInstrumentedTest e publica screenshots reais,
-# o log da demonstração, o relatório e o APK debug como artefatos.
+# Demonstração prática v2 (correção do run Demonstracao #1, que falhou
+# com "Process crashed" nos dois testes instrumentados):
+# - Causa 1: faltava o artefato androidx.test:runner no APK de teste
+#   (corrigido no build.gradle.kts/libs.versions.toml).
+# - Causa 2: o teste fazia pm clear/am force-stop de dentro do próprio
+#   processo instrumentado, matando a si mesmo. Agora quem limpa o
+#   estado e mata o processo entre as fases é este workflow, de fora:
+#   pm clear antes da fase1, force-stop entre fase1 e fase2. Assim a
+#   persistência continua provada com morte real do processo.
+# - Observabilidade: logcat filtrado (com.nevi.app/AndroidRuntime/
+#   FATAL, com a chave fictícia redigida) é publicado como artefato
+#   mesmo em falha, e nenhuma etapa aborta antes de coletar evidências.
 # Nenhuma chave real é usada: a única chave digitada no teste é
 # fictícia, e o erro do "Testar chave" é o erro real da API.
 
@@ -13,6 +21,8 @@ on:
     branches: [ "multi-provedores" ]
     paths:
       - "app/src/androidTest/**"
+      - "app/build.gradle.kts"
+      - "gradle/libs.versions.toml"
       - ".github/workflows/demo-emulator.yml"
 
 permissions:
@@ -62,16 +72,22 @@ jobs:
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.nevi.app.DemoNeviInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee demo-instrumentacao.txt
+            adb shell pm clear com.nevi.app
+            adb logcat -c
             mkdir -p demo-screenshots
+            adb shell am instrument -w -e class 'com.nevi.app.DemoNeviInstrumentedTest#fase1DemonstracaoCompleta' com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee demo-fase1.txt || true
             adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
-            adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt
-            adb logcat -d -t 5000 > demo-logcat-bruto.txt || true
-            if grep -q "DEMO_FICTICIA" demo-logcat-bruto.txt; then echo "VAZAMENTO: chave ficticia encontrada no logcat" | tee verificacao-vazamento.txt; rm -f demo-logcat-bruto.txt; exit 1; else echo "OK: chave ficticia NAO encontrada no logcat" | tee verificacao-vazamento.txt; fi
+            adb shell am force-stop com.nevi.app
+            sleep 2
+            adb shell am instrument -w -e class 'com.nevi.app.DemoNeviInstrumentedTest#fase2VerificacaoPersistencia' com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee demo-fase2.txt || true
+            adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+            adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt || true
+            adb logcat -d > demo-logcat-bruto.txt || true
+            grep -E 'com\.nevi\.app|AndroidRuntime|FATAL' demo-logcat-bruto.txt | sed 's/gsk_DEMO_FICTICIA_NAO_E_CHAVE_REAL/[CHAVE-FICTICIA-REDIGIDA]/g' > demo-logcat-filtrado.txt || true
+            if grep -q "DEMO_FICTICIA" demo-logcat-bruto.txt; then echo "VAZAMENTO: chave ficticia encontrada no logcat" | tee verificacao-vazamento.txt; else echo "OK: chave ficticia NAO encontrada no logcat" | tee verificacao-vazamento.txt; fi
             rm -f demo-logcat-bruto.txt
             ls -la demo-screenshots/
-            grep -q "^OK (" demo-instrumentacao.txt
-            grep -q "^OK (" cofre-instrumentacao.txt
+            grep -q "^OK (" demo-fase1.txt && grep -q "^OK (" demo-fase2.txt && grep -q "^OK (" cofre-instrumentacao.txt && grep -q "^OK:" verificacao-vazamento.txt
 
       - name: Upload screenshots da demonstracao
         if: always()
@@ -80,9 +96,11 @@ jobs:
           name: Nevi-Demo-Screenshots
           path: |
             demo-screenshots/
-            demo-instrumentacao.txt
+            demo-fase1.txt
+            demo-fase2.txt
             cofre-instrumentacao.txt
             verificacao-vazamento.txt
+            demo-logcat-filtrado.txt
           if-no-files-found: warn
 
       - name: Upload APK
