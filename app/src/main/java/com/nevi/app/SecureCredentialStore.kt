@@ -4,13 +4,13 @@ import android.content.Context
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReThrowCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.preferencesDataStoreFile
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.tink.AeadSerializer
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplate
 import com.google.crypto.tink.RegistryConfiguration
@@ -22,16 +22,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.GeneralSecurityException
 
 /**
- * Armazenamento criptografado de credenciais — DataStore Preferences 1.3.0
- * + datastore-tink 1.3.0 + Tink 1.24.0 (verificado em 11/12/2026).
+ * Armazenamento criptografado de credenciais — DataStore Preferences 1.1.1
+ * + Tink 1.24.0. O artefato datastore-tink só existe no DataStore 1.3.0,
+ * que exige metadata Kotlin 2.2.0 e é incompatível com o Kotlin 2.0.0
+ * do projeto (CI run #86); por isso o serializer AEAD abaixo é próprio,
+ * com a mesma construção (AES-256-GCM, associatedData por arquivo).
  *
  * - Chave mestra: AES no Android Keystore, gerida pelo AndroidKeysetManager
  *   (alias "nevi_master_key"). Só a chave mestra fica no Keystore.
  * - Keyset Tink: cifrado num SharedPreferences ("nevi_keyset_prefs").
- * - Dados: AES-256-GCM via AeadSerializer, arquivo novo "nevi_secure"
+ * - Dados: AES-256-GCM via NeviAeadSerializer, arquivo novo "nevi_secure"
  *   (nevi_secure.preferences_pb), com associatedData único por arquivo.
  * - Nenhuma chave de API em texto puro, em disco ou em log.
  * - Corrupção: ReThrowCorruptionHandler — falha de descriptografia vira
@@ -78,7 +86,7 @@ class SecureCredentialStore(context: Context) : ApiKeyStore {
     }
 
     private val dataStore: DataStore<Preferences> by lazy {
-        val serializer = AeadSerializer(
+        val serializer = NeviAeadSerializer(
             aead = aead,
             wrappedSerializer = PreferencesFileSerializer,
             associatedData = DATASTORE_FILE_NAME.encodeToByteArray()
@@ -147,5 +155,46 @@ class SecureCredentialStore(context: Context) : ApiKeyStore {
         const val KEYSET_PREFS_NAME = "nevi_keyset_prefs"
         const val MASTER_KEY_URI = "android-keystore://nevi_master_key"
         const val DATASTORE_FILE_NAME = "nevi_secure"
+    }
+}
+
+/**
+ * Serializer AEAD próprio (equivalente ao AeadSerializer do
+ * datastore-tink 1.3.0, incompatível com Kotlin 2.0.0): serializa as
+ * Preferences com o serializer oficial, cifra os bytes com o Aead do
+ * Tink (AES-256-GCM, chave mestra no Android Keystore) usando
+ * associatedData único por arquivo, e decifra na leitura.
+ * Falha de descriptografia vira CorruptionException — nunca retorna
+ * vazio silenciosamente nem apaga segredos. Arquivo vazio (primeira
+ * criação) retorna o valor padrão.
+ */
+class NeviAeadSerializer(
+    private val aead: Aead,
+    private val wrappedSerializer: Serializer<Preferences>,
+    private val associatedData: ByteArray
+) : Serializer<Preferences> {
+
+    override val defaultValue: Preferences = wrappedSerializer.defaultValue
+
+    override suspend fun readFrom(input: InputStream): Preferences {
+        val ciphertext = input.readBytes()
+        if (ciphertext.isEmpty()) return defaultValue
+        val plaintext = try {
+            aead.decrypt(ciphertext, associatedData)
+        } catch (e: GeneralSecurityException) {
+            throw CorruptionException("Secure store decryption failed", e)
+        }
+        return wrappedSerializer.readFrom(ByteArrayInputStream(plaintext))
+    }
+
+    override suspend fun writeTo(t: Preferences, output: OutputStream) {
+        val buffer = ByteArrayOutputStream()
+        wrappedSerializer.writeTo(t, buffer)
+        val ciphertext = try {
+            aead.encrypt(buffer.toByteArray(), associatedData)
+        } catch (e: GeneralSecurityException) {
+            throw IOException("Secure store encryption failed", e)
+        }
+        output.write(ciphertext)
     }
 }
