@@ -189,7 +189,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
 
                 Spacer(modifier = Modifier.height(16.dp))
                 // Seletor de provedor
-                ProviderId.values().chunked(2).forEach { row ->
+                ProviderId.values().toList().chunked(2).forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

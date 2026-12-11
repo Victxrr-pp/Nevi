@@ -209,7 +209,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 errorState.value = GroqError.fromHttpCode(
                     e.code(),
-                    e.response()?.header("Retry-After"),
+                    e.response()?.headers()?.get("Retry-After"),
                     errorBody
                 )
             } catch (e: IOException) {
