@@ -4,15 +4,13 @@ package com.nevi.app
  * Valores centralizados da Nevi (estabilização P0).
  *
  * Todos os limites de contexto/rede ficam aqui para poderem ser ajustados
- * num só lugar. Nenhum destes valores é segredo: a chave da Groq NÃO fica aqui.
+ * num só lugar. Nenhum destes valores é segredo: nenhuma chave de API fica aqui.
  */
 object NeviConfig {
-    const val GROQ_MODEL = "openai/gpt-oss-20b"
-
     /** Janela de contexto: no máximo estas mensagens (sem contar o system prompt). */
     const val MAX_CONTEXT_MESSAGES = 20
 
-    /** Teto de tokens da resposta da Groq. */
+    /** Teto de tokens da resposta (inclui reasoning onde aplicável). */
     const val MAX_TOKENS = 1024
 
     /** Teto de tokens para a geração do título do chat. */
@@ -22,10 +20,19 @@ object NeviConfig {
     const val READ_TIMEOUT_SECONDS = 60L
     const val WRITE_TIMEOUT_SECONDS = 10L
 
-    /** Retries apenas para 429/5xx, com backoff e respeito a Retry-After. */
-    const val MAX_RETRIES = 2
+    /** Retry por provedor (429/5xx). Conservador: POST não é idempotente. */
+    const val MAX_RETRIES = 1
 
-    /** Saudação persistida uma única vez por conversa; NUNCA vai para a Groq. */
+    /** Espera máxima de um retry; Retry-After maior que isso não dorme. */
+    const val MAX_RETRY_WAIT_SECONDS = 5L
+
+    /** Orçamento total de provedores tentados por envio (com consentimento). */
+    const val MAX_PROVIDER_ATTEMPTS = 3
+
+    /** Prazo total de um envio somando tentativas, em segundos. */
+    const val SEND_DEADLINE_SECONDS = 90L
+
+    /** Saudação persistida uma única vez por conversa; NUNCA vai para nenhum provedor. */
     const val GREETING_TEXT = "Olá, eu sou o Nevi. Como posso ajudar você hoje?"
 
     const val SYSTEM_PROMPT = """Você é o Nevi, uma IA pessoal sarcástica, engraçada e provocadora.

@@ -1,6 +1,8 @@
 package com.nevi.app
 
 import android.content.Context
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Gerenciador genérico de chaves de API — uma chave por provedor,
@@ -26,7 +28,19 @@ import android.content.Context
 sealed class LegacyMigrationResult {
     object NoLegacyKey : LegacyMigrationResult()
     object Migrated : LegacyMigrationResult()
+    /** Cofre já tinha chave diferente (mais nova): ela vence e a
+     *  cópia em texto puro é removida sem sobrescrever o cofre. */
+    object SupersededByVault : LegacyMigrationResult()
     data class Failed(val reason: String) : LegacyMigrationResult()
+}
+
+/** Resultado de leitura distinguindo cofre corrompido/indisponível
+ *  de simplesmente "sem chave" (P5). */
+sealed class KeyReadResult {
+    data class Found(val key: String) : KeyReadResult()
+    object Missing : KeyReadResult()
+    object VaultCorrupt : KeyReadResult()
+    object VaultUnavailable : KeyReadResult()
 }
 
 object KeyManager {
@@ -35,6 +49,8 @@ object KeyManager {
 
     @Volatile
     private var cachedStore: ApiKeyStore? = null
+
+    private val migrationMutex = Mutex()
 
     /** Somente para testes: injeta um ApiKeyStore falso. */
     fun setStoreForTest(store: ApiKeyStore?) {
@@ -52,12 +68,41 @@ object KeyManager {
     suspend fun getApiKey(context: Context, provider: ProviderId = ProviderId.GROQ): String? =
         getApiKey(store(context), provider)
 
-    suspend fun getApiKey(store: ApiKeyStore, provider: ProviderId = ProviderId.GROQ): String? {
+    suspend fun getApiKey(store: ApiKeyStore, provider: ProviderId = ProviderId.GROQ): String? =
+        (readKey(store, provider) as? KeyReadResult.Found)?.key
+
+    suspend fun readKey(context: Context, provider: ProviderId): KeyReadResult =
+        readKey(store(context), provider)
+
+    suspend fun readKey(store: ApiKeyStore, provider: ProviderId): KeyReadResult {
         return try {
-            store.get(provider)?.trim()?.takeIf { it.isNotBlank() }
+            val key = store.get(provider)?.trim()?.takeIf { it.isNotBlank() }
+            if (key == null) KeyReadResult.Missing else KeyReadResult.Found(key)
         } catch (e: SecureStoreException) {
-            null
+            if (e.corrupt) KeyReadResult.VaultCorrupt else KeyReadResult.VaultUnavailable
         }
+    }
+
+    /** Todas as chaves numa leitura só (P15), com status do cofre. */
+    suspend fun readAllKeys(context: Context): Pair<Map<ProviderId, String>, SecureStoreStatus> {
+        return try {
+            store(context).getAll() to SecureStoreStatus.READY
+        } catch (e: SecureStoreException) {
+            emptyMap<ProviderId, String>() to
+                if (e.corrupt) SecureStoreStatus.CORRUPT else SecureStoreStatus.UNAVAILABLE
+        }
+    }
+
+    /**
+     * Recria o cofre do zero (P5), após confirmação do usuário.
+     * Apaga só o cofre — conversas e preferências ficam intactas.
+     */
+    fun resetVault(context: Context) {
+        synchronized(this) {
+            (cachedStore as? SecureCredentialStore)?.close()
+            cachedStore = null
+        }
+        SecureCredentialStore.resetVaultFiles(context)
     }
 
     /**
@@ -107,9 +152,8 @@ object KeyManager {
         }
     }
 
-    suspend fun getConfiguredProviders(context: Context): List<ProviderId> {
-        return ProviderId.values().filter { hasApiKey(context, it) }
-    }
+    suspend fun getConfiguredProviders(context: Context): List<ProviderId> =
+        readAllKeys(context).first.keys.toList()
 
     suspend fun getStoreStatus(context: Context): SecureStoreStatus {
         val s = store(context)
@@ -129,24 +173,34 @@ object KeyManager {
         return !legacyKey.isNullOrBlank() && legacyKey == encryptedReadBack
     }
 
-    suspend fun migrateLegacyGroqKey(context: Context): LegacyMigrationResult {
+    suspend fun migrateLegacyGroqKey(context: Context): LegacyMigrationResult =
+        migrationMutex.withLock { migrateLegacyGroqKeyLocked(context) }
+
+    private suspend fun migrateLegacyGroqKeyLocked(context: Context): LegacyMigrationResult {
         val prefs = context.getSharedPreferences(LEGACY_PREF_NAME, Context.MODE_PRIVATE)
         val legacyKey = prefs.getString(LEGACY_GROQ_KEY, null)?.trim()
         if (legacyKey.isNullOrBlank()) return LegacyMigrationResult.NoLegacyKey
         return try {
             val s = store(context)
-            val existing = s.get(ProviderId.GROQ)
-            if (existing == legacyKey) {
-                // Já criptografada e igual: só remove a cópia em texto puro.
-                prefs.edit().remove(LEGACY_GROQ_KEY).commit()
-                return LegacyMigrationResult.Migrated
+            val existing = s.get(ProviderId.GROQ)?.trim()?.takeIf { it.isNotBlank() }
+            if (existing != null && existing != legacyKey) {
+                // P6: nunca sobrescrever uma chave diferente já no
+                // cofre (ela é a mais nova). Remove só o texto puro.
+                if (!prefs.edit().remove(LEGACY_GROQ_KEY).commit()) {
+                    return LegacyMigrationResult.Failed("legacy-remove")
+                }
+                return LegacyMigrationResult.SupersededByVault
             }
-            s.put(ProviderId.GROQ, legacyKey)
-            val readBack = s.get(ProviderId.GROQ)
-            if (!isMigrationValid(legacyKey, readBack)) {
-                return LegacyMigrationResult.Failed("validation")
+            if (existing == null) {
+                s.put(ProviderId.GROQ, legacyKey)
+                val readBack = s.get(ProviderId.GROQ)
+                if (!isMigrationValid(legacyKey, readBack)) {
+                    return LegacyMigrationResult.Failed("validation")
+                }
             }
-            prefs.edit().remove(LEGACY_GROQ_KEY).commit()
+            if (!prefs.edit().remove(LEGACY_GROQ_KEY).commit()) {
+                return LegacyMigrationResult.Failed("legacy-remove")
+            }
             LegacyMigrationResult.Migrated
         } catch (e: SecureStoreException) {
             LegacyMigrationResult.Failed("secure-store-unavailable")

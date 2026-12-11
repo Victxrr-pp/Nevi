@@ -31,12 +31,52 @@ class ChatContextTest {
     }
 
     @Test
-    fun `buildRequest usa modelo e max_tokens centralizados`() {
+    fun `buildRequest usa modelo e campo de teto do provedor`() {
         val history = listOf(Message("user", "oi"))
-        val req = ChatContext.buildRequest(history)
-        assertEquals(NeviConfig.GROQ_MODEL, req.model)
-        assertEquals(NeviConfig.MAX_TOKENS, req.max_tokens)
-        assertEquals("system", req.messages.first().role)
+        // Meta: max_tokens. Groq/Cerebras: max_completion_tokens.
+        val meta = ChatContext.buildRequest(history, ProviderId.META, "muse-spark-1.3")
+        assertEquals("muse-spark-1.3", meta.model)
+        assertEquals(NeviConfig.MAX_TOKENS, meta.max_tokens)
+        assertEquals(null, meta.max_completion_tokens)
+        val groq = ChatContext.buildRequest(history, ProviderId.GROQ, "openai/gpt-oss-20b")
+        assertEquals(null, groq.max_tokens)
+        assertEquals(NeviConfig.MAX_TOKENS, groq.max_completion_tokens)
+        assertEquals("system", groq.messages.first().role)
+    }
+
+    @Test
+    fun `mensagem legitima identica a saudacao fora da primeira posicao e preservada`() {
+        val history = listOf(
+            Message("assistant", NeviConfig.GREETING_TEXT),
+            Message("user", NeviConfig.GREETING_TEXT),
+            Message("assistant", NeviConfig.GREETING_TEXT)
+        )
+        val ctx = ChatContext.buildContext(history)
+        // Só a saudação inicial sai; as outras duas ficam (P17).
+        assertEquals(2, ctx.count { it.content == NeviConfig.GREETING_TEXT })
+    }
+
+    @Test
+    fun `orcamento de entrada corta mensagens antigas`() {
+        val history = (1..20).map { Message("user", "x".repeat(1000) + it) }
+        val ctx = ChatContext.buildContext(history, inputTokenBudget = 1_000)
+        assertTrue(ctx.size < 21)
+        assertTrue(ctx.last().content.endsWith("20"))
+    }
+
+    @Test
+    fun `extractReply valida choices nulo vazio e conteudo em branco`() {
+        assertEquals(null, ChatContext.extractReply(ChatResponse(null)))
+        assertEquals(null, ChatContext.extractReply(ChatResponse(emptyList())))
+        assertEquals(null, ChatContext.extractReply(ChatResponse(listOf(Choice(null)))))
+        assertEquals(
+            null,
+            ChatContext.extractReply(ChatResponse(listOf(Choice(Message("assistant", "  ")))))
+        )
+        assertEquals(
+            "oi",
+            ChatContext.extractReply(ChatResponse(listOf(Choice(Message("assistant", " oi ")))))
+        )
     }
 
     @Test

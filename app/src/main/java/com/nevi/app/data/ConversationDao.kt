@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ConversationDao {
-    @Query("SELECT * FROM conversations ORDER BY timestamp DESC")
+    @Query("SELECT * FROM conversations ORDER BY timestamp DESC, id DESC")
     fun getAllConversations(): Flow<List<ConversationEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -19,7 +19,10 @@ interface ConversationDao {
 
     /** Apaga a conversa; as mensagens vão junto (FK CASCADE). */
     @Query("DELETE FROM conversations WHERE id = :chatId")
-    suspend fun deleteConversationById(chatId: Long)
+    suspend fun deleteConversationById(chatId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM conversations WHERE id = :chatId")
+    suspend fun countConversation(chatId: Long): Int
 
     @Query("DELETE FROM conversations")
     suspend fun deleteAllConversations()

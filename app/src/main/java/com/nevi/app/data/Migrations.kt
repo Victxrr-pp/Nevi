@@ -38,6 +38,14 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
                 "ALTER TABLE `messages` ADD COLUMN `conversationId` INTEGER NOT NULL DEFAULT 0"
             )
         }
+        // P10: mensagens legadas sem conversa (conversationId=0 ou
+        // apontando para conversa inexistente) ganham uma conversa
+        // "legada" pai — sem isso a FK da v3 travaria a abertura.
+        db.execSQL(
+            "INSERT OR IGNORE INTO `conversations` (`id`, `title`, `timestamp`) " +
+                "SELECT DISTINCT `conversationId`, 'Conversa legada', 0 FROM `messages` " +
+                "WHERE `conversationId` NOT IN (SELECT `id` FROM `conversations`)"
+        )
     }
 }
 
@@ -50,8 +58,21 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
  */
 val MIGRATION_2_3: Migration = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
+        // Pais para órfãs antes da FK (P10) e limpeza de resíduo de
+        // tentativa interrompida: a fonte da verdade é `messages`.
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `messages_new` (" +
+            "CREATE TABLE IF NOT EXISTS `conversations` " +
+                "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`title` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO `conversations` (`id`, `title`, `timestamp`) " +
+                "SELECT DISTINCT `conversationId`, 'Conversa legada', 0 FROM `messages` " +
+                "WHERE `conversationId` NOT IN (SELECT `id` FROM `conversations`)"
+        )
+        db.execSQL("DROP TABLE IF EXISTS `messages_new`")
+        db.execSQL(
+            "CREATE TABLE `messages_new` (" +
                 "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                 "`conversationId` INTEGER NOT NULL, " +
                 "`role` TEXT NOT NULL, `content` TEXT NOT NULL, " +

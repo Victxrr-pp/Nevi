@@ -33,12 +33,26 @@ class KeyManagerTest {
     }
 
     @Test
-    fun `save rejeita formato invalido e nao grava nada`() = runTest {
+    fun `save rejeita chave vazia ou com espacos, prefixo nao bloqueia`() = runTest {
         val store = FakeApiKeyStore()
-        assertFalse(KeyManager.saveApiKey(store, ProviderId.GROQ, "chave-sem-prefixo"))
-        assertFalse(KeyManager.saveApiKey(store, ProviderId.FIREWORKS, "gsk_errado"))
-        assertNull(KeyManager.getApiKey(store, ProviderId.GROQ))
-        assertNull(KeyManager.getApiKey(store, ProviderId.FIREWORKS))
+        assertFalse(KeyManager.saveApiKey(store, ProviderId.GROQ, "   "))
+        assertFalse(KeyManager.saveApiKey(store, ProviderId.GROQ, "chave com espaco"))
+        // Prefixo é dica, não bloqueio (formatos giram).
+        assertTrue(KeyManager.saveApiKey(store, ProviderId.GROQ, "formato-novo-123"))
+        assertEquals("formato-novo-123", KeyManager.getApiKey(store, ProviderId.GROQ))
+    }
+
+    @Test
+    fun `readKey distingue cofre corrompido de sem chave`() = runTest {
+        val corrupt = object : ApiKeyStore {
+            override suspend fun get(provider: ProviderId): String? =
+                throw SecureStoreException("corrupt", corrupt = true)
+            override suspend fun put(provider: ProviderId, key: String) {}
+            override suspend fun delete(provider: ProviderId) {}
+            override suspend fun has(provider: ProviderId) = false
+        }
+        assertEquals(KeyReadResult.VaultCorrupt, KeyManager.readKey(corrupt, ProviderId.GROQ))
+        assertEquals(KeyReadResult.Missing, KeyManager.readKey(FakeApiKeyStore(), ProviderId.GROQ))
     }
 
     @Test

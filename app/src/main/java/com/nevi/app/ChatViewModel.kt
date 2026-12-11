@@ -5,13 +5,17 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.nevi.app.data.AppDatabase
 import com.nevi.app.data.ConversationEntity
 import com.nevi.app.data.MessageEntity
-import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -33,38 +37,48 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var isLoading = mutableStateOf(false)
         private set
 
-    /** Erro separado das mensagens: não é persistido, não vai para a Groq. */
-    var errorState = mutableStateOf<GroqError?>(null)
+    /** Erro separado das mensagens: não é persistido, não vai ao provedor. */
+    var errorState = mutableStateOf<ProviderError?>(null)
         private set
 
-    fun dismissError() {
-        errorState.value = null
-    }
+    /** Aviso quando outro provedor respondeu via fallback consentido (P2). */
+    var fallbackNotice = mutableStateOf<String?>(null)
+        private set
 
-    // Variável para controlar o "ouvinte" do banco de dados e evitar bugs
+    fun dismissError() { errorState.value = null }
+    fun dismissFallbackNotice() { fallbackNotice.value = null }
+
     private var messagesJob: Job? = null
+    private var sendJob: Job? = null
 
-    /** Chats que já receberam a saudação nesta sessão (evita duplicar). */
-    private val greetingSeeded = mutableSetOf<Long>()
+    /** Trava de envio (P9): um envio por vez, sem intercalar. */
+    private val sendMutex = Mutex()
+
+    /** Criação da conversa inicial atômica (P9). */
+    private val initMutex = Mutex()
+    @Volatile private var initialChatEnsured = false
 
     init {
-        // Migração da chave Groq antiga (texto puro) para o cofre
-        // criptografado — valida antes de apagar a antiga, nunca
-        // apaga o histórico. Idempotente e sem bloquear o chat.
-        viewModelScope.launch {
-            KeyManager.ensureMigrated(application)
-        }
+        viewModelScope.launch { KeyManager.ensureMigrated(application) }
         viewModelScope.launch {
             convDao.getAllConversations().collectLatest { entities ->
                 conversations.clear()
                 conversations.addAll(entities)
-
-                // Só cria ou seleciona se não houver nenhum chat selecionado
-                if (conversations.isEmpty()) {
-                    createNewChat()
+                if (entities.isEmpty()) {
+                    ensureInitialChat()
                 } else if (currentChatId.value == null) {
-                    selectChat(conversations.first().id)
+                    selectChat(entities.first().id)
                 }
+            }
+        }
+    }
+
+    private suspend fun ensureInitialChat() {
+        initMutex.withLock {
+            if (initialChatEnsured) return
+            initialChatEnsured = true
+            if (conversations.isEmpty() && currentChatId.value == null) {
+                selectChat(createChatWithGreeting())
             }
         }
     }
@@ -78,192 +92,200 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 content = NeviConfig.GREETING_TEXT
             )
         )
-        greetingSeeded.add(newChatId)
         return newChatId
     }
 
     fun createNewChat() {
-        viewModelScope.launch {
-            val newChatId = createChatWithGreeting()
-            selectChat(newChatId)
-        }
+        viewModelScope.launch { selectChat(createChatWithGreeting()) }
     }
 
     fun selectChat(chatId: Long) {
+        if (currentChatId.value == chatId && messagesJob?.isActive == true) return
         currentChatId.value = chatId
         errorState.value = null
-
-        // CANCELA o ouvinte anterior para não haver conflito de mensagens
         messagesJob?.cancel()
-
         messagesJob = viewModelScope.launch {
             msgDao.getMessagesForConversation(chatId).collectLatest { entities ->
+                if (currentChatId.value != chatId) return@collectLatest
                 messages.clear()
-                if (entities.isEmpty()) {
-                    // Conversa legada sem mensagens: persiste a saudação 1x.
-                    // A saudação nunca é apenas em memória.
-                    if (greetingSeeded.add(chatId)) {
-                        msgDao.insertMessage(
-                            MessageEntity(
-                                conversationId = chatId,
-                                role = "assistant",
-                                content = NeviConfig.GREETING_TEXT
-                            )
+                messages.addAll(entities.map { UiMessage(it.id, it.role, it.content) })
+                if (entities.isEmpty() && convDao.countConversation(chatId) > 0) {
+                    // Conversa legada sem mensagens: saudação 1x, persistida.
+                    // A checagem de existência evita violar a FK (P9).
+                    msgDao.insertMessage(
+                        MessageEntity(
+                            conversationId = chatId,
+                            role = "assistant",
+                            content = NeviConfig.GREETING_TEXT
                         )
-                    }
-                } else {
-                    messages.addAll(entities.map { UiMessage(it.id, it.role, it.content) })
+                    )
                 }
             }
         }
     }
 
+    /** Cancela o envio em andamento (botão na UI / troca de conversa). */
+    fun cancelSending() {
+        sendJob?.cancel()
+    }
+
     fun clearAllMemory() {
+        cancelSending()
         viewModelScope.launch {
-            // Limpeza numa única transação: ou apaga tudo, ou nada.
             db.withTransaction {
                 msgDao.clearAll()
                 convDao.deleteAllConversations()
             }
-            greetingSeeded.clear()
             errorState.value = null
+            fallbackNotice.value = null
             currentChatId.value = null
-            val newChatId = createChatWithGreeting()
-            selectChat(newChatId)
+            initialChatEnsured = true
+            selectChat(createChatWithGreeting())
         }
     }
 
-    /** Apaga uma conversa; as mensagens vão junto (FK CASCADE, v3). */
+    /** Apaga uma conversa (UI no drawer); mensagens vão junto (FK CASCADE). */
     fun deleteConversation(chatId: Long) {
+        if (currentChatId.value == chatId) cancelSending()
         viewModelScope.launch {
             val wasCurrent = currentChatId.value == chatId
             convDao.deleteConversationById(chatId)
-            greetingSeeded.remove(chatId)
             if (wasCurrent) {
                 currentChatId.value = null
-                val remaining = conversations.firstOrNull()
+                messages.clear()
+                // Lista fresca do banco, não a memória possivelmente velha (P9).
+                val remaining = conversations.firstOrNull { it.id != chatId }
                 if (remaining != null) selectChat(remaining.id)
-                else createNewChat()
+                else selectChat(createChatWithGreeting())
             }
         }
     }
 
     /**
-     * Envio em UMA única corrotina sequencial (item 1):
-     * 1) valida a chave, 2) insere a mensagem do usuário e AGUARDA,
-     * 3) lê um snapshot determinístico do banco, 4) monta o contexto
-     * a partir desse snapshot (sem acrescentar a mensagem de novo),
-     * 5) chama a Groq, 6) insere a resposta.
-     * Erros vão para errorState, nunca para `messages` e nunca para a Groq.
+     * Envio sequencial com trava (P9), consentimento de fallback (P2)
+     * e pareamento chave↔provedor em todas as chamadas (P1):
+     * cada tentativa usa a chave do próprio provedor, inclusive o
+     * título, que é gerado no provedor que respondeu com a chave dele.
      */
     fun sendMessage(userText: String, context: android.content.Context) {
         val chatId = currentChatId.value ?: return
         if (userText.isBlank()) return
+        if (sendJob?.isActive == true) return
 
-        viewModelScope.launch {
-            isLoading.value = true
-            try {
-                // Provedor selecionado (padrão: Groq). A chave vem do
-                // cofre criptografado (DataStore+Tink); suspend.
-                val selectedProvider = ProviderManager.getSelectedProvider(context)
-                val apiKey = KeyManager.getApiKey(context, selectedProvider)?.trim()
-                if (apiKey.isNullOrBlank()) {
-                    errorState.value = GroqError.missingKey()
-                    return@launch
+        sendJob = viewModelScope.launch {
+            sendMutex.withLock {
+                isLoading.value = true
+                try {
+                    sendMessageLocked(chatId, userText, context)
+                } catch (e: CancellationException) {
+                    // Cancelamento do usuário: sem banner de erro.
+                    throw e
+                } catch (e: Exception) {
+                    errorState.value = ProviderError.unknown(null, e.message)
+                } finally {
+                    isLoading.value = false
                 }
-                errorState.value = null
-
-                // 1) Insere e aguarda — nada de launch concorrente.
-                msgDao.insertMessage(
-                    MessageEntity(conversationId = chatId, role = "user", content = userText)
-                )
-
-                // 2) Snapshot determinístico do banco (inclui a mensagem acima).
-                val snapshotEntities = msgDao.getMessagesOnce(chatId)
-                val snapshot = snapshotEntities.map { Message(it.role, it.content) }
-                val isFirstUserMessage = snapshot.count { it.role == "user" } == 1
-
-                // 3) Contexto: system + últimas 20, sem saudação, sem duplicar.
-                // 4) Tentativas: provedor selecionado, depois fallback
-                //    configurável (só provedores com chave). Trocar de
-                //    provedor NUNCA apaga a conversa.
-                val configured = KeyManager.getConfiguredProviders(context)
-                val attempts = ProviderFallback.attempts(
-                    selectedProvider,
-                    configured,
-                    ProviderManager.getFallbackOrder(context, selectedProvider)
-                )
-                var lastError: GroqError? = null
-                var reply: Message? = null
-                var usedProvider = selectedProvider
-                for (provider in attempts) {
-                    val providerKey = if (provider == selectedProvider) apiKey
-                    else KeyManager.getApiKey(context, provider)?.trim()
-                    if (providerKey.isNullOrBlank()) continue
-                    val model = ProviderManager.getSelectedModel(context, provider)
-                    val request = ChatContext.buildRequest(snapshot, model)
-                    try {
-                        val response = AiClientFactory.getService(provider).chat(
-                            auth = "Bearer $providerKey",
-                            request = request
-                        )
-                        reply = response.choices.firstOrNull()?.message
-                        usedProvider = provider
-                        break
-                    } catch (e: HttpException) {
-                        val errorBody = try {
-                            e.response()?.errorBody()?.string()
-                        } catch (_: Exception) {
-                            null
-                        }
-                        lastError = GroqError.fromHttpCode(
-                            e.code(),
-                            e.response()?.headers()?.get("Retry-After"),
-                            errorBody
-                        )
-                        // 401 (chave inválida) não adianta tentar outro
-                        // provedor com a mesma falha de autenticação do
-                        // primário? Na verdade cada provedor tem sua
-                        // chave — continua o fallback, exceto se for o
-                        // único provedor configurado.
-                        if (e.code() == 401 && attempts.size == 1) break
-                    } catch (e: IOException) {
-                        lastError = GroqError.network(e.message)
-                    } catch (e: Exception) {
-                        lastError = GroqError.unknown(e.message)
-                        break
-                    }
-                }
-
-                if (reply != null) {
-                    msgDao.insertMessage(
-                        MessageEntity(conversationId = chatId, role = "assistant", content = reply.content)
-                    )
-                } else {
-                    errorState.value = lastError ?: GroqError.emptyResponse()
-                }
-
-                if (isFirstUserMessage && reply != null) {
-                    generateChatTitle(chatId, userText, apiKey, usedProvider)
-                }
-            } catch (e: HttpException) {
-                val errorBody = try {
-                    e.response()?.errorBody()?.string()
-                } catch (_: Exception) {
-                    null
-                }
-                errorState.value = GroqError.fromHttpCode(
-                    e.code(),
-                    e.response()?.headers()?.get("Retry-After"),
-                    errorBody
-                )
-            } catch (e: IOException) {
-                errorState.value = GroqError.network(e.message)
-            } catch (e: Exception) {
-                errorState.value = GroqError.unknown(e.message)
-            } finally {
-                isLoading.value = false
             }
+        }
+    }
+
+    private suspend fun sendMessageLocked(
+        chatId: Long,
+        userText: String,
+        context: android.content.Context
+    ) {
+        val selectedProvider = ProviderManager.getSelectedProvider(context)
+        val (keys, vaultStatus) = KeyManager.readAllKeys(context)
+        when (vaultStatus) {
+            SecureStoreStatus.CORRUPT -> {
+                errorState.value = ProviderError.vaultCorrupt(); return
+            }
+            SecureStoreStatus.UNAVAILABLE -> {
+                errorState.value = ProviderError.vaultUnavailable(); return
+            }
+            SecureStoreStatus.READY -> Unit
+        }
+        val settings = ProviderManager.getFallbackSettings(context)
+        val attempts = ProviderFallback.attempts(selectedProvider, keys.keys.toList(), settings)
+        if (attempts.isEmpty()) {
+            errorState.value = ProviderError.missingKey(selectedProvider)
+            return
+        }
+        errorState.value = null
+        fallbackNotice.value = null
+
+        msgDao.insertMessage(
+            MessageEntity(conversationId = chatId, role = "user", content = userText)
+        )
+        val snapshotEntities = msgDao.getMessagesOnce(chatId)
+        val snapshot = snapshotEntities.map { Message(it.role, it.content) }
+        val isFirstUserMessage = snapshot.count { it.role == "user" } == 1
+
+        var lastError: ProviderError? = null
+        var reply: String? = null
+        var usedProvider: ProviderId = attempts.first()
+
+        val finished = withTimeoutOrNull(NeviConfig.SEND_DEADLINE_SECONDS * 1000L) {
+            for (provider in attempts) {
+                val providerKey = keys[provider]?.trim()
+                if (providerKey.isNullOrBlank()) continue
+                val model = ProviderManager.getSelectedModel(context, provider)
+                val request = ChatContext.buildRequest(snapshot, provider, model)
+                try {
+                    val response = ProviderClient.chat(provider, providerKey, request)
+                    val content = ChatContext.extractReply(response)
+                    if (content == null) {
+                        // P8: resposta vazia/nula é falha do provedor.
+                        lastError = ProviderError.emptyResponse(provider)
+                        continue
+                    }
+                    reply = content
+                    usedProvider = provider
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: HttpException) {
+                    val errorBody = try {
+                        e.response()?.errorBody()?.string()
+                    } catch (_: Exception) { null }
+                    lastError = ProviderError.fromHttpCode(
+                        provider, e.code(),
+                        e.response()?.headers()?.get("Retry-After"), errorBody
+                    )
+                    if (lastError?.allowsFallback != true) break
+                } catch (e: IOException) {
+                    lastError = ProviderError.network(provider, e.message)
+                } catch (e: Exception) {
+                    lastError = ProviderError.unknown(provider, e.message)
+                    break
+                }
+            }
+            true
+        }
+        if (finished == null && reply == null) {
+            lastError = ProviderError.network(
+                attempts.first(), "prazo total de envio excedido"
+            )
+        }
+
+        if (reply != null) {
+            msgDao.insertMessage(
+                MessageEntity(conversationId = chatId, role = "assistant", content = reply)
+            )
+            if (usedProvider != selectedProvider) {
+                fallbackNotice.value =
+                    "A ${selectedProvider.displayName} falhou e quem respondeu foi a " +
+                    "${usedProvider.displayName} (fallback autorizado por você)."
+            }
+            if (isFirstUserMessage) {
+                // P1/P17: título no provedor que respondeu, com a chave DELE.
+                val titleKey = keys[usedProvider]
+                if (!titleKey.isNullOrBlank()) {
+                    generateChatTitle(chatId, userText, titleKey, usedProvider)
+                }
+            }
+        } else {
+            errorState.value = lastError ?: ProviderError.emptyResponse(selectedProvider)
         }
     }
 
@@ -271,20 +293,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         chatId: Long,
         firstMessage: String,
         apiKey: String,
-        provider: ProviderId = ProviderId.GROQ
+        provider: ProviderId
     ) {
         viewModelScope.launch {
             try {
                 val model = ProviderManager.getSelectedModel(getApplication(), provider)
-                val request = ChatContext.buildTitleRequest(firstMessage, model)
-                val response = AiClientFactory.getService(provider).chat("Bearer $apiKey", request)
-                val title = response.choices.firstOrNull()?.message?.content?.trim()
-
+                val request = ChatContext.buildTitleRequest(firstMessage, provider, model)
+                val response = ProviderClient.chat(provider, apiKey, request)
+                val title = ChatContext.extractReply(response)
+                    ?.lineSequence()?.firstOrNull()?.trim()?.take(60)
                 if (!title.isNullOrBlank()) {
                     convDao.updateTitle(chatId, title)
                 }
-            } catch (e: Exception) {
-                // Se falhar, mantém "Novo Chat"
+            } catch (_: Exception) {
+                // Se falhar, mantém "Novo Chat".
             }
         }
     }

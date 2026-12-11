@@ -13,47 +13,99 @@ class ProviderClientTest {
             assertTrue(provider.baseUrl.startsWith("https://"))
             assertTrue(provider.baseUrl.endsWith("/v1"))
             assertTrue(provider.defaultModel.isNotBlank())
+            assertTrue(provider.knownModels.isNotEmpty())
         }
     }
 
     @Test
-    fun `ChatContext usa o modelo do provedor selecionado`() {
-        val history = listOf(Message("user", "oi"))
-        val req = ChatContext.buildRequest(history, "muse-spark-1.3")
-        assertEquals("muse-spark-1.3", req.model)
-        assertEquals(NeviConfig.MAX_TOKENS, req.max_tokens)
-        val groqReq = ChatContext.buildRequest(history)
-        assertEquals(NeviConfig.GROQ_MODEL, groqReq.model)
+    fun `modelos padrao atuais por provedor`() {
+        assertEquals("muse-spark-1.3", ProviderId.META.defaultModel)
+        assertEquals("openai/gpt-oss-20b", ProviderId.GROQ.defaultModel)
+        assertEquals("gpt-oss-120b", ProviderId.CEREBRAS.defaultModel)
+        // gpt-oss saiu do serverless da Together em 2026.
+        assertEquals("Qwen/Qwen3.5-9B", ProviderId.TOGETHER.defaultModel)
+        assertEquals("accounts/fireworks/models/gpt-oss-120b", ProviderId.FIREWORKS.defaultModel)
+        assertEquals("openai/gpt-oss-20b", ProviderId.OPENROUTER.defaultModel)
     }
 
     @Test
-    fun `fallback padrao exclui o selecionado e mantem os demais`() {
-        val order = ProviderFallback.defaultOrder(ProviderId.GROQ)
-        assertFalse(order.contains(ProviderId.GROQ))
-        assertEquals(5, order.size)
-        assertEquals(ProviderId.META, order.first())
-    }
-
-    @Test
-    fun `tentativas comecam pelo selecionado e so incluem configurados`() {
+    fun `sem consentimento nao ha fallback, mesmo com chaves configuradas`() {
         val attempts = ProviderFallback.attempts(
             selected = ProviderId.GROQ,
             configured = listOf(ProviderId.GROQ, ProviderId.META, ProviderId.OPENROUTER),
-            fallbackOrder = listOf(ProviderId.META, ProviderId.CEREBRAS, ProviderId.OPENROUTER)
+            settings = FallbackSettings(enabled = false, allowedOrder = listOf(ProviderId.META))
+        )
+        assertEquals(listOf(ProviderId.GROQ), attempts)
+    }
+
+    @Test
+    fun `fallback consentido respeita ordem, autorizados e configurados`() {
+        val attempts = ProviderFallback.attempts(
+            selected = ProviderId.GROQ,
+            configured = listOf(ProviderId.GROQ, ProviderId.META, ProviderId.OPENROUTER),
+            settings = FallbackSettings(
+                enabled = true,
+                allowedOrder = listOf(ProviderId.OPENROUTER, ProviderId.CEREBRAS, ProviderId.META)
+            )
         )
         assertEquals(
-            listOf(ProviderId.GROQ, ProviderId.META, ProviderId.OPENROUTER),
+            listOf(ProviderId.GROQ, ProviderId.OPENROUTER, ProviderId.META),
             attempts
         )
     }
 
     @Test
-    fun `tentativas sem fallback configurado tem so o selecionado`() {
+    fun `sem chave do selecionado tenta autorizados consentidos`() {
         val attempts = ProviderFallback.attempts(
             selected = ProviderId.GROQ,
-            configured = listOf(ProviderId.GROQ),
-            fallbackOrder = emptyList()
+            configured = listOf(ProviderId.META),
+            settings = FallbackSettings(enabled = true, allowedOrder = listOf(ProviderId.META))
         )
-        assertEquals(listOf(ProviderId.GROQ), attempts)
+        assertEquals(listOf(ProviderId.META), attempts)
+        val semConsentimento = ProviderFallback.attempts(
+            selected = ProviderId.GROQ,
+            configured = listOf(ProviderId.META),
+            settings = FallbackSettings(enabled = false, allowedOrder = listOf(ProviderId.META))
+        )
+        assertTrue(semConsentimento.isEmpty())
+    }
+
+    @Test
+    fun `fallback deduplica e respeita orcamento de tentativas`() {
+        val attempts = ProviderFallback.attempts(
+            selected = ProviderId.GROQ,
+            configured = ProviderId.values().toList(),
+            settings = FallbackSettings(
+                enabled = true,
+                allowedOrder = listOf(
+                    ProviderId.META, ProviderId.META, ProviderId.CEREBRAS,
+                    ProviderId.TOGETHER, ProviderId.FIREWORKS
+                )
+            )
+        )
+        assertEquals(NeviConfig.MAX_PROVIDER_ATTEMPTS, attempts.size)
+        assertEquals(attempts.distinct(), attempts)
+    }
+
+    @Test
+    fun `headers levam a chave do proprio provedor e atribuicao so na OpenRouter`() {
+        val meta = ProviderId.authHeaders(ProviderId.META, "chave-meta")
+        assertEquals("Bearer chave-meta", meta["Authorization"])
+        assertFalse(meta.containsKey("HTTP-Referer"))
+        val or = ProviderId.authHeaders(ProviderId.OPENROUTER, "sk-or-v1-x")
+        assertEquals("Bearer sk-or-v1-x", or["Authorization"])
+        assertEquals("Nevi", or["X-Title"])
+    }
+
+    @Test
+    fun `parse de modelos limpa nulos duplicados e ordena`() {
+        val ids = ProviderClient.parseModelIds(
+            ModelListResponse(
+                listOf(ModelInfo("b-model"), ModelInfo(null), ModelInfo("a-model"),
+                       ModelInfo("b-model"), ModelInfo("  "))
+            )
+        )
+        assertEquals(listOf("a-model", "b-model"), ids)
+        assertTrue(ProviderClient.parseModelIds(ModelListResponse(null)).isEmpty())
     }
 }

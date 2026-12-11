@@ -8,11 +8,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC, id ASC")
     fun getMessagesForConversation(conversationId: Long): Flow<List<MessageEntity>>
 
     /** Snapshot determinístico para montar o contexto — evita a corrida Flow/Room. */
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC, id ASC")
     suspend fun getMessagesOnce(conversationId: Long): List<MessageEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

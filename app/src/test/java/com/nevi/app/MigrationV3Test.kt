@@ -83,7 +83,7 @@ class MigrationV3Test {
         )
         // FK real gerada pela migração.
         val create = captureMigration23Sql().first { it.contains("messages_new") }
-        assertTrue(create.contains("CREATE TABLE IF NOT EXISTS `messages_new`"))
+        assertTrue(create.contains("CREATE TABLE `messages_new`"))
         assertTrue(
             create.contains(
                 "FOREIGN KEY(`conversationId`) REFERENCES `conversations`(`id`)"

@@ -8,24 +8,27 @@ import org.junit.Test
 class ProviderKeyValidationTest {
 
     @Test
-    fun `groq exige prefixo gsk_`() {
+    fun `groq aceita gsk_ e nao bloqueia formato novo`() {
         assertTrue(ProviderId.isValidKeyFormat(ProviderId.GROQ, "gsk_abc123"))
-        assertFalse(ProviderId.isValidKeyFormat(ProviderId.GROQ, "abc123"))
+        assertTrue(ProviderId.isValidKeyFormat(ProviderId.GROQ, "abc123"))
         assertFalse(ProviderId.isValidKeyFormat(ProviderId.GROQ, ""))
         assertFalse(ProviderId.isValidKeyFormat(ProviderId.GROQ, null))
         assertFalse(ProviderId.isValidKeyFormat(ProviderId.GROQ, "   "))
     }
 
     @Test
-    fun `fireworks exige prefixo fw_`() {
+    fun `fireworks prefixo fw_ e aviso, nao bloqueio`() {
         assertTrue(ProviderId.isValidKeyFormat(ProviderId.FIREWORKS, "fw_abc"))
-        assertFalse(ProviderId.isValidKeyFormat(ProviderId.FIREWORKS, "abc"))
+        assertTrue(ProviderId.isValidKeyFormat(ProviderId.FIREWORKS, "abc"))
+        assertEquals(null, ProviderId.keyPrefixWarning(ProviderId.FIREWORKS, "fw_abc"))
+        assertTrue(ProviderId.keyPrefixWarning(ProviderId.FIREWORKS, "abc") != null)
     }
 
     @Test
-    fun `openrouter exige prefixo sk-or-v1-`() {
+    fun `openrouter prefixo sk-or-v1- e aviso, nao bloqueio`() {
         assertTrue(ProviderId.isValidKeyFormat(ProviderId.OPENROUTER, "sk-or-v1-abc"))
-        assertFalse(ProviderId.isValidKeyFormat(ProviderId.OPENROUTER, "sk-abc"))
+        assertTrue(ProviderId.isValidKeyFormat(ProviderId.OPENROUTER, "sk-abc"))
+        assertTrue(ProviderId.keyPrefixWarning(ProviderId.OPENROUTER, "sk-abc") != null)
     }
 
     @Test

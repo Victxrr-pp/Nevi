@@ -13,13 +13,17 @@ android {
         applicationId = "com.nevi.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
+            // P16: minify NÃO ativado nesta campanha — o CI atual só
+            // comprova assembleDebug e ativar sem build release
+            // testado arriscaria quebrar Retrofit/Gson/Room/Tink em
+            // produção. Limitação documentada no README.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -71,4 +75,11 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // HTTP simulado (MockWebServer) e SQLite real em JVM para os
+    // testes de cliente/migração — nenhum provedor real é chamado.
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.sqlite.jdbc)
+
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.room.testing)
 }
