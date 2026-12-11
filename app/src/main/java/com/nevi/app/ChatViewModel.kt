@@ -11,31 +11,47 @@ import com.nevi.app.data.MessageEntity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
+
+/** Mensagem da UI, com id estável do banco (usado como key no LazyColumn). */
+data class UiMessage(val id: Long, val role: String, val content: String)
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
-    
+
     private val db = AppDatabase.getDatabase(application)
     private val msgDao = db.messageDao()
     private val convDao = db.conversationDao()
 
-    val messages = mutableStateListOf<Message>()
+    val messages = mutableStateListOf<UiMessage>()
     val conversations = mutableStateListOf<ConversationEntity>()
-    
+
     var currentChatId = mutableStateOf<Long?>(null)
         private set
-        
+
     var isLoading = mutableStateOf(false)
         private set
 
+    /** Erro separado das mensagens: não é persistido, não vai para a Groq. */
+    var errorState = mutableStateOf<GroqError?>(null)
+        private set
+
+    fun dismissError() {
+        errorState.value = null
+    }
+
     // Variável para controlar o "ouvinte" do banco de dados e evitar bugs
     private var messagesJob: Job? = null
+
+    /** Chats que já receberam a saudação nesta sessão (evita duplicar). */
+    private val greetingSeeded = mutableSetOf<Long>()
 
     init {
         viewModelScope.launch {
             convDao.getAllConversations().collectLatest { entities ->
                 conversations.clear()
                 conversations.addAll(entities)
-                
+
                 // Só cria ou seleciona se não houver nenhum chat selecionado
                 if (conversations.isEmpty()) {
                     createNewChat()
@@ -46,26 +62,50 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun createChatWithGreeting(): Long {
+        val newChatId = convDao.insertConversation(ConversationEntity(title = "Novo Chat"))
+        msgDao.insertMessage(
+            MessageEntity(
+                conversationId = newChatId,
+                role = "assistant",
+                content = NeviConfig.GREETING_TEXT
+            )
+        )
+        greetingSeeded.add(newChatId)
+        return newChatId
+    }
+
     fun createNewChat() {
         viewModelScope.launch {
-            val newChatId = convDao.insertConversation(ConversationEntity(title = "Novo Chat"))
+            val newChatId = createChatWithGreeting()
             selectChat(newChatId)
         }
     }
 
     fun selectChat(chatId: Long) {
         currentChatId.value = chatId
-        
+        errorState.value = null
+
         // CANCELA o ouvinte anterior para não haver conflito de mensagens
-        messagesJob?.cancel() 
-        
+        messagesJob?.cancel()
+
         messagesJob = viewModelScope.launch {
             msgDao.getMessagesForConversation(chatId).collectLatest { entities ->
                 messages.clear()
                 if (entities.isEmpty()) {
-                    messages.add(Message("assistant", "Olá, eu sou o Nevi. Como posso ajudar você hoje?"))
+                    // Conversa legada sem mensagens: persiste a saudação 1x.
+                    // A saudação nunca é apenas em memória.
+                    if (greetingSeeded.add(chatId)) {
+                        msgDao.insertMessage(
+                            MessageEntity(
+                                conversationId = chatId,
+                                role = "assistant",
+                                content = NeviConfig.GREETING_TEXT
+                            )
+                        )
+                    }
                 } else {
-                    messages.addAll(entities.map { Message(it.role, it.content) })
+                    messages.addAll(entities.map { UiMessage(it.id, it.role, it.content) })
                 }
             }
         }
@@ -75,59 +115,81 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             msgDao.clearAll()
             convDao.deleteAllConversations()
+            greetingSeeded.clear()
+            errorState.value = null
             currentChatId.value = null
-            createNewChat()
+            val newChatId = createChatWithGreeting()
+            selectChat(newChatId)
         }
     }
 
+    /**
+     * Envio em UMA única corrotina sequencial (item 1):
+     * 1) valida a chave, 2) insere a mensagem do usuário e AGUARDA,
+     * 3) lê um snapshot determinístico do banco, 4) monta o contexto
+     * a partir desse snapshot (sem acrescentar a mensagem de novo),
+     * 5) chama a Groq, 6) insere a resposta.
+     * Erros vão para errorState, nunca para `messages` e nunca para a Groq.
+     */
     fun sendMessage(userText: String, context: android.content.Context) {
         val chatId = currentChatId.value ?: return
         if (userText.isBlank()) return
-        
-        val apiKey = KeyManager.getApiKey(context)?.trim()
-        if (apiKey.isNullOrBlank()) {
-            messages.add(Message("assistant", "Você esqueceu de me dar a chave da API nas configurações."))
-            return
-        }
-
-        val isFirstMessage = messages.none { it.role == "user" }
 
         viewModelScope.launch {
-            msgDao.insertMessage(MessageEntity(conversationId = chatId, role = "user", content = userText))
-            if (isFirstMessage) {
-                generateChatTitle(chatId, userText, apiKey)
-            }
-        }
-        
-        isLoading.value = true
-
-        viewModelScope.launch {
+            isLoading.value = true
             try {
-                val systemPrompt = Message("system", """
-                    Você é o Nevi, uma IA pessoal sarcástica, engraçada e provocadora.
-                    Fale em português. Seja ácido, use ironia e trate o usuário de forma próxima e debochada.
-                    Não seja subserviente, seja um amigo petulante.
-                """.trimIndent())
-                
-                val conversation = listOf(systemPrompt) + messages + Message("user", userText)
-                val request = ChatRequest("openai/gpt-oss-20b", conversation)
-                
+                val apiKey = KeyManager.getApiKey(context)?.trim()
+                if (apiKey.isNullOrBlank()) {
+                    errorState.value = GroqError.missingKey()
+                    return@launch
+                }
+                errorState.value = null
+
+                // 1) Insere e aguarda — nada de launch concorrente.
+                msgDao.insertMessage(
+                    MessageEntity(conversationId = chatId, role = "user", content = userText)
+                )
+
+                // 2) Snapshot determinístico do banco (inclui a mensagem acima).
+                val snapshotEntities = msgDao.getMessagesOnce(chatId)
+                val snapshot = snapshotEntities.map { Message(it.role, it.content) }
+                val isFirstUserMessage = snapshot.count { it.role == "user" } == 1
+
+                // 3) Contexto: system + últimas 20, sem saudação, sem duplicar.
+                val request = ChatContext.buildRequest(snapshot)
+
                 val response = RetrofitClient.service.chat(
                     auth = "Bearer $apiKey",
                     request = request
                 )
-                
+
                 val reply = response.choices.firstOrNull()?.message
                 if (reply != null) {
-                    msgDao.insertMessage(MessageEntity(conversationId = chatId, role = "assistant", content = reply.content))
+                    msgDao.insertMessage(
+                        MessageEntity(conversationId = chatId, role = "assistant", content = reply.content)
+                    )
                 } else {
-                    messages.add(Message("assistant", "A nuvem me deixou no vácuo. Tenta de novo."))
+                    errorState.value = GroqError.emptyResponse()
                 }
-            } catch (e: retrofit2.HttpException) {
-                val errorBody = e.response()?.errorBody()?.string()
-                messages.add(Message("assistant", "Erro da API: ${e.code()} - $errorBody"))
+
+                if (isFirstUserMessage) {
+                    generateChatTitle(chatId, userText, apiKey)
+                }
+            } catch (e: HttpException) {
+                val errorBody = try {
+                    e.response()?.errorBody()?.string()
+                } catch (_: Exception) {
+                    null
+                }
+                errorState.value = GroqError.fromHttpCode(
+                    e.code(),
+                    e.response()?.header("Retry-After"),
+                    errorBody
+                )
+            } catch (e: IOException) {
+                errorState.value = GroqError.network(e.message)
             } catch (e: Exception) {
-                messages.add(Message("assistant", "Deu erro na conexão: ${e.message}"))
+                errorState.value = GroqError.unknown(e.message)
             } finally {
                 isLoading.value = false
             }
@@ -137,13 +199,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun generateChatTitle(chatId: Long, firstMessage: String, apiKey: String) {
         viewModelScope.launch {
             try {
-                val prompt = Message("system", "Gere um título curto (máximo 4 palavras) para esta conversa baseada na mensagem do usuário. Responda APENAS com o título, sem aspas, sem pontos finais.")
-                val userMsg = Message("user", firstMessage)
-                val request = ChatRequest("openai/gpt-oss-20b", listOf(prompt, userMsg))
-                
+                val request = ChatContext.buildTitleRequest(firstMessage)
                 val response = RetrofitClient.service.chat("Bearer $apiKey", request)
                 val title = response.choices.firstOrNull()?.message?.content?.trim()
-                
+
                 if (!title.isNullOrBlank()) {
                     convDao.updateTitle(chatId, title)
                 }
