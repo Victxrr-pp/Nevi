@@ -12,6 +12,8 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
+import com.nevi.app.data.AppDatabase
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -131,6 +133,19 @@ class DemoNeviInstrumentedTest {
         return true
     }
 
+
+    /**
+     * Fecha o teclado virtual (run Demonstracao #3: com o teclado aberto
+     * apos o envio sem chave, o cabecalho Menu/Configuracoes sai da area
+     * visivel e o UiAutomator nao encontra a descricao, embora ela exista
+     * no codigo). pressBack com teclado aberto fecha so o teclado.
+     */
+    private fun hideKeyboard() {
+        device.pressBack()
+        device.waitForIdle(1_500)
+        Thread.sleep(500)
+    }
+
     /** Campo editável mais próximo (abaixo) do rótulo informado. */
     private fun fieldNearLabel(label: String): UiObject2? {
         scrollToText(label)
@@ -234,6 +249,8 @@ class DemoNeviInstrumentedTest {
         assertTrue("erro de sem chave nao exibido", semChave)
 
         // 4) Configurações (FLAG_SECURE real + captura da demonstração)
+        // Teclado aberto empurra o cabecalho para fora da tela (run #3).
+        hideKeyboard()
         assertTrue(clickDesc("Configurações"))
         assertTrue(waitText("Aparência"))
         shot("06a-configuracoes-flag-secure-bloqueio-real")
@@ -290,6 +307,36 @@ class DemoNeviInstrumentedTest {
         assertTrue("chave ficticia nao pode ser aceita", !aceita)
         assertTrue("erro real do teste de chave nao exibido", recusada || semConexao)
 
+        // 6b) Mensagem que o app REALMENTE persiste: com a chave
+        // ficticia salva, o envio insere a mensagem do usuario no banco
+        // antes de chamar a API; a API recusa a chave (erro real) e a
+        // mensagem fica na conversa. E esta mensagem que a fase2 procura
+        // apos a morte do processo. (A mensagem do passo 3, sem nenhuma
+        // chave, NAO e persistida por design: sendMessageLocked retorna
+        // no erro de chave ausente antes de inserir — run #3 provou isso:
+        // a fase2 nao a encontrou porque ela nunca foi salva.)
+        scrollToText("Aparência")
+        assertTrue(clickDesc("Voltar"))
+        Thread.sleep(800)
+        val field2 = device.findObjects(By.clazz("android.widget.EditText"))
+            .firstOrNull { visibleCenter(it) }
+        assertTrue("campo de mensagem nao encontrado (6b)", field2 != null)
+        field2!!.click()
+        field2.setText("Mensagem de demonstracao persistida")
+        device.waitForIdle(1_000)
+        assertTrue(clickDesc("Enviar"))
+        val recusadaChat = waitText("recusada", 60_000) ||
+            waitText("erro na conexão", 5_000)
+        val bolhaVisivel = waitText("Mensagem de demonstracao persistida", 10_000)
+        log("mensagem persistida: bolha=$bolhaVisivel erroReal=$recusadaChat")
+        shot("13b-mensagem-persistida-erro-real")
+        assertTrue("mensagem enviada nao apareceu na conversa", bolhaVisivel)
+        assertTrue("erro real da API nao exibido no chat", recusadaChat)
+        hideKeyboard()
+        assertTrue(clickDesc("Configurações"))
+        assertTrue(waitText("Aparência"))
+        clearSecureFlagForDemo()
+
         scrollToText("Listar modelos da Groq")
         clickText("Listar modelos da Groq", scroll = true)
         val listagemFalhou = waitText("Não consegui listar", 60_000) ||
@@ -336,7 +383,9 @@ class DemoNeviInstrumentedTest {
 
         // 9) Apagar a chave fictícia da Groq
         scrollToText("Provedor ativo")
-        clickText("Groq", scroll = true)
+        // Com a chave ficticia salva o chip vira "✓ Groq"; clicar no texto
+        // exato "Groq" acertaria a linha do fallback, nao o chip.
+        clickText("✓ Groq", scroll = true)
         Thread.sleep(800)
         clickText("Apagar chave de Groq", scroll = true)
         val apagou = waitText("Chave de Groq apagada", 20_000)
@@ -347,6 +396,7 @@ class DemoNeviInstrumentedTest {
         // 10) Fallback com consentimento
         scrollToText("Fallback entre provedores")
         shot("23-fallback-desligado-por-padrao")
+        scrollToText("Fallback desligado")
         val switches = device.findObjects(By.checkable(true))
             .filter { visibleCenter(it) }
         // O primeiro checkable visível nesta área é o Switch do fallback.
@@ -365,6 +415,7 @@ class DemoNeviInstrumentedTest {
 
         // 11) Fim da fase1: voltar ao chat. O workflow mata o processo
         // (am force-stop de fora) e roda a fase2 num processo novo.
+        scrollToText("Aparência")
         clickDesc("Voltar")
         Thread.sleep(1_000)
         shot("25-chat-antes-de-fechar")
@@ -377,9 +428,22 @@ class DemoNeviInstrumentedTest {
     fun fase2VerificacaoPersistencia() {
         log("FASE2 - reabertura apos morte do processo (force-stop externo)")
         launchApp()
-        val conversaPreservada = waitText("Oi Nevi, voce esta ai?", 30_000)
-        log("conversa preservada apos relancar=$conversaPreservada")
+        // A conversa mais nova abre primeiro (ORDER BY timestamp DESC).
+        val conversaPreservada =
+            waitText("Mensagem de demonstracao persistida", 30_000)
+        // Prova direta no banco, alem da tela: a mensagem enviada na
+        // fase1 (com chave ficticia salva) existe apos a morte do processo.
+        val persistidaNoBanco = runBlocking {
+            val db = AppDatabase.getDatabase(context)
+            val conversas = db.conversationDao().getAllConversations().first()
+            conversas.any { conv ->
+                db.messageDao().getMessagesOnce(conv.id)
+                    .any { it.content == "Mensagem de demonstracao persistida" }
+            }
+        }
+        log("conversa preservada apos relancar: tela=$conversaPreservada banco=$persistidaNoBanco")
         shot("26-reabertura-conversa-preservada")
+        assertTrue("mensagem nao persistiu no banco apos force-stop", persistidaNoBanco)
         assertTrue("conversa nao preservada apos relancar", conversaPreservada)
 
         assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
