@@ -1,7 +1,6 @@
 package com.nevi.app
 
 import androidx.datastore.core.CorruptionException
-import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.crypto.tink.Aead
@@ -42,26 +41,33 @@ class NeviAeadSerializerTest {
 
     private fun serializer(ad: String = "nevi_secure") = NeviAeadSerializer(
         aead = FakeAead(),
-        wrappedSerializer = PreferencesFileSerializer,
         associatedData = ad.encodeToByteArray()
     )
 
     @Test
     fun roundTripPreservesPreferencesAndHidesPlaintext() = runBlocking {
         val key = stringPreferencesKey("groq_api_key")
-        val prefs = mutablePreferencesOf(key to "secret-value-123")
+        val otherKey = stringPreferencesKey("openrouter_api_key")
+        val prefs = mutablePreferencesOf(
+            key to "secret-value-123",
+            otherKey to "other-secret-456"
+        )
         val out = ByteArrayOutputStream()
         serializer().writeTo(prefs, out)
         val ciphertext = out.toByteArray()
-        assertFalse(String(ciphertext, Charsets.ISO_8859_1).contains("secret-value-123"))
+        val asText = String(ciphertext, Charsets.ISO_8859_1)
+        assertFalse(asText.contains("secret-value-123"))
+        assertFalse(asText.contains("other-secret-456"))
         val restored = serializer().readFrom(ByteArrayInputStream(ciphertext))
         assertEquals("secret-value-123", restored[key])
+        assertEquals("other-secret-456", restored[otherKey])
     }
 
     @Test
     fun emptyInputReturnsDefault() = runBlocking {
         val restored = serializer().readFrom(ByteArrayInputStream(ByteArray(0)))
         assertTrue(restored.asMap().isEmpty())
+        assertEquals(serializer().defaultValue, restored)
     }
 
     @Test
@@ -76,6 +82,21 @@ class NeviAeadSerializerTest {
             fail("expected CorruptionException")
         } catch (expected: CorruptionException) {
             // esperado: nunca retornar vazio silenciosamente
+        }
+    }
+
+    @Test
+    fun wrongAssociatedDataThrowsCorruptionException() = runBlocking {
+        val key = stringPreferencesKey("groq_api_key")
+        val out = ByteArrayOutputStream()
+        serializer(ad = "nevi_secure")
+            .writeTo(mutablePreferencesOf(key to "secret-value-123"), out)
+        try {
+            serializer(ad = "outro_arquivo")
+                .readFrom(ByteArrayInputStream(out.toByteArray()))
+            fail("expected CorruptionException")
+        } catch (expected: CorruptionException) {
+            // esperado: associatedData diferente não decifra
         }
     }
 }
