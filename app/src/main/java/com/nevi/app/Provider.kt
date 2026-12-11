@@ -178,7 +178,7 @@ enum class ProviderId(
             val prefix = provider.keyPrefix ?: return null
             val trimmed = key?.trim().orEmpty()
             if (trimmed.isBlank() || trimmed.startsWith(prefix)) return null
-            return "A chave não começa com "$prefix", o formato esperado da ${provider.displayName}. Confira se copiou a chave certa."
+            return "A chave não começa com \"$prefix\", o formato esperado da ${provider.displayName}. Confira se copiou a chave certa."
         }
 
         /** Headers extras documentados por provedor (sem a chave).
