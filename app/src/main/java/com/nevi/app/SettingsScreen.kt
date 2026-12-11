@@ -210,7 +210,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                                         color = if (isSelected) neviAccent() else neviBorder(),
                                         shape = RoundedCornerShape(24.dp)
                                     )
-                                    .clickable { selectedProvider = provider }
+                                    .clickable { selectedProvider = provider; ProviderManager.setSelectedProvider(context, provider) }
                                     .padding(vertical = 12.dp, horizontal = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {

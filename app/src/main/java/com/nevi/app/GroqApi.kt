@@ -1,14 +1,10 @@
 package com.nevi.app
 
 import okhttp3.Interceptor
-import okhttp3.OkHttpClient
 import okhttp3.Response
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.Header
 import retrofit2.http.POST
-import java.util.concurrent.TimeUnit
 
 data class Message(val role: String, val content: String)
 data class ChatRequest(val model: String, val messages: List<Message>, val max_tokens: Int? = null)
