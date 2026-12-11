@@ -146,6 +146,33 @@ class DemoNeviInstrumentedTest {
         Thread.sleep(500)
     }
 
+    /**
+     * Rola a tela para cima (conteudo sobe) para trazer elementos da
+     * borda inferior para a area visivel. Run #4: o campo da chave ficou
+     * na borda de baixo, o icone Ocultar e o botao Salvar Chave ficaram
+     * abaixo da dobra e o UiAutomator nao os encontrou, embora as
+     * descricoes/textos existam em SettingsScreen.kt.
+     */
+    private fun swipeUpContent() {
+        val w = device.displayWidth
+        val h = device.displayHeight
+        device.swipe(w / 2, (h * 0.75).toInt(), w / 2, (h * 0.35).toInt(), 20)
+        device.waitForIdle(1_500)
+        Thread.sleep(400)
+    }
+
+    /**
+     * A chave ficticia esta visivel em algum campo editavel na tela?
+     * Le o texto dos campos diretamente em vez de buscar
+     * By.textContains(chave): o UiAutomator registra o seletor no
+     * logcat ("Searching for node with selector..."), o que fazia a
+     * propria busca aparecer como vazamento no run #4.
+     */
+    private fun fictitiousKeyVisibleInField(): Boolean =
+        device.findObjects(By.clazz("android.widget.EditText"))
+            .filter { visibleCenter(it) }
+            .any { (it.text ?: "").contains("DEMO_FICTICIA") }
+
     /** Campo editável mais próximo (abaixo) do rótulo informado. */
     private fun fieldNearLabel(label: String): UiObject2? {
         scrollToText(label)
@@ -274,21 +301,29 @@ class DemoNeviInstrumentedTest {
         Thread.sleep(800)
         scrollToText("Chave de Groq")
         typeInField("Chave de Groq", "gsk_DEMO_FICTICIA_NAO_E_CHAVE_REAL")
-        scrollToText("Chave de Groq")
+        // Run #4: campo na borda inferior, icone de olho e Salvar Chave
+        // abaixo da dobra. Fecha o teclado e rola ate o botao salvar
+        // ficar visivel; assim campo inteiro e olho tambem ficam.
+        hideKeyboard()
+        scrollToText("Salvar Chave")
+        swipeUpContent()
+        scrollToText("Salvar Chave")
         shot("10-groq-chave-ficticia-mascarada")
+        assertTrue("chave ficticia visivel mascarada", !fictitiousKeyVisibleInField())
         // Mostrar/ocultar sob controle: revela, confere pelo campo e
         // oculta de novo SEM fotografar a chave revelada.
-        clickDesc("Mostrar chave")
-        val revelada = device.findObjects(By.textContains("DEMO_FICTICIA"))
-            .any { visibleCenter(it) }
-        log("mostrar chave revelou no campo (sem screenshot revelado)=$revelada")
-        clickDesc("Ocultar chave")
+        assertTrue("botao Mostrar chave nao encontrado", clickDesc("Mostrar chave"))
         Thread.sleep(500)
-        val ocultaDeNovo = device.findObjects(By.textContains("DEMO_FICTICIA"))
-            .none { visibleCenter(it) }
+        val revelada = fictitiousKeyVisibleInField()
+        log("mostrar chave revelou no campo (sem screenshot revelado)=$revelada")
+        assertTrue("mostrar chave nao revelou", revelada)
+        assertTrue("botao Ocultar chave nao encontrado", clickDesc("Ocultar chave"))
+        Thread.sleep(500)
+        val ocultaDeNovo = !fictitiousKeyVisibleInField()
         log("ocultar chave mascarou de novo=$ocultaDeNovo")
+        assertTrue("ocultar chave nao mascarou de novo", ocultaDeNovo)
         shot("11-groq-chave-ficticia-mascarada-apos-mostrar-ocultar")
-        clickText("Salvar Chave", scroll = true)
+        assertTrue("botao Salvar Chave nao encontrado", clickText("Salvar Chave", scroll = true))
         val salvou = waitText("Chave salva criptografada", 20_000)
         log("chave ficticia salva=$salvou")
         shot("12-groq-chave-salva")
@@ -300,8 +335,7 @@ class DemoNeviInstrumentedTest {
         val aceita = waitText("aceita pela API", 1_000)
         log("teste chave ficticia: recusada=$recusada semConexao=$semConexao aceita=$aceita")
         shot("13-groq-teste-chave-ficticia-erro-real")
-        val vazouNaTela = device.findObjects(By.textContains("DEMO_FICTICIA"))
-            .any { visibleCenter(it) }
+        val vazouNaTela = fictitiousKeyVisibleInField()
         log("chave ficticia visivel na tela apos teste de conexao=$vazouNaTela")
         assertTrue("chave ficticia vazou na interface", !vazouNaTela)
         assertTrue("chave ficticia nao pode ser aceita", !aceita)
@@ -479,9 +513,20 @@ class DemoNeviInstrumentedTest {
             log("logcat nao capturavel: ${e.message}")
             ""
         }
-        val vazouNoLog = logcat.contains("DEMO_FICTICIA")
-        log("chave ficticia encontrada no logcat=$vazouNoLog (linhas verificadas=${logcat.lines().size})")
-        assertTrue("chave ficticia vazou no logcat", !vazouNoLog)
+        // Run #4: o grep bruto do workflow achou a chave no logcat, mas
+        // nenhuma linha com ela tinha tag do app (o log filtrado nao
+        // tinha a chave nem a marca de redacao): era o framework de
+        // teste registrando o proprio seletor de busca. A garantia que
+        // importa e o APP nao logar a chave; linhas do UiAutomator/
+        // TestRunner sao artefato da instrumentacao, nao do app. Qualquer
+        // outra linha com a chave continua sendo vazamento e falha.
+        val linhasComChave = logcat.lines().filter { it.contains("DEMO_FICTICIA") }
+        val linhasDoAppOuSistema = linhasComChave.filterNot {
+            it.contains(" UiDevice:") || it.contains(" UiObject2:") ||
+                it.contains(" TestRunner:")
+        }
+        log("chave ficticia no logcat: total=${linhasComChave.size} foraDoFrameworkDeTeste=${linhasDoAppOuSistema.size} (linhas verificadas=${logcat.lines().size})")
+        assertTrue("chave ficticia vazou no logcat fora do framework de teste", linhasDoAppOuSistema.isEmpty())
 
         log("FIM DA DEMONSTRACAO")
         log("Real: interface, navegacao, erro sem chave, cofre, selecao, fallback, persistencia.")
