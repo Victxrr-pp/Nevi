@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -170,7 +171,7 @@ abstract class DemoBase {
      * By.res literal só casa um dos formatos (suspeita do run #12,
      * 21/21 "tela principal nao apareceu" com a Activity exibida).
      */
-    protected fun byTag(tag: String): By =
+    protected fun byTag(tag: String): BySelector =
         By.res(Pattern.compile("^(.*:id/)?" + Pattern.quote(tag) + "$"))
 
     protected fun findByTag(tag: String): UiObject2? =
