@@ -210,8 +210,28 @@ abstract class DemoBase {
         repeat(16) { attempt ->
             val obj = findCandidate(tag, desc, text)
             if (obj != null && fullyVisible(obj)) {
-                log("visivel: tag=$tag desc=$desc texto=$text bounds=${obj.visibleBounds} habilitado=${obj.isEnabled} tentativas=$attempt")
-                return obj
+                // Run #15: durante o fling do scroll os bounds lidos
+                // vieram instáveis/reciclados (chip Meta com bounds
+                // 322..1286x84 cujo centro cai no chip Groq; switch
+                // de fallback "visível" com a tela ainda mostrando o
+                // cartão anterior). Só interagir com bounds estáveis
+                // em duas leituras consecutivas, conteúdo parado.
+                val firstBounds = obj.visibleBounds
+                Thread.sleep(450)
+                device.waitForIdle(900)
+                val again = findCandidate(tag, desc, text)
+                if (again != null && fullyVisible(again) &&
+                    again.visibleBounds == firstBounds
+                ) {
+                    log("visivel: tag=$tag desc=$desc texto=$text bounds=${again.visibleBounds} habilitado=${again.isEnabled} tentativas=$attempt")
+                    return again
+                }
+                log(
+                    "bounds instaveis: tag=$tag primeira=$firstBounds " +
+                        "segunda=${again?.visibleBounds}; aguardando assentar"
+                )
+                hideKeyboard()
+                return@repeat
             }
             if (!scroll) {
                 failWithDump("elemento nao visivel sem rolagem: tag=$tag desc=$desc texto=$text bounds=${obj?.visibleBounds}")
@@ -361,10 +381,20 @@ abstract class DemoBase {
     protected fun selectProvider(displayName: String) {
         step("selecionar-provedor-$displayName")
         clickTag("nevi_provider_chip_" + slug(displayName), text = displayName)
-        assertTrue(
-            "edicao de $displayName nao abriu",
-            waitTag("nevi_model_field", 10_000) && waitText("Modelo de $displayName", 5_000)
-        )
+        var abriu = waitTag("nevi_model_field", 6_000) &&
+            waitText("Modelo de $displayName", 3_000)
+        if (!abriu) {
+            // Run #15: clique com bounds instáveis caiu no chip
+            // vizinho (edição continuou no provedor anterior, provado
+            // pelo centro dos bounds logados). Uma segunda tentativa
+            // inspecionada com o scroll assentado — mesmo padrão do
+            // backToChat; o assert final é o mesmo.
+            log("edicao de $displayName nao abriu no 1o clique; reinspecionando e clicando de novo")
+            clickTag("nevi_provider_chip_" + slug(displayName), text = displayName)
+            abriu = waitTag("nevi_model_field", 10_000) &&
+                waitText("Modelo de $displayName", 5_000)
+        }
+        if (!abriu) failWithDump("edicao de $displayName nao abriu")
         Thread.sleep(500)
     }
 
@@ -537,14 +567,37 @@ abstract class DemoBase {
             switch.click()
             device.waitForIdle(1_500)
         }
-        val ligou = waitText("Fallback ligado", 10_000)
+        var ligou = waitText("Fallback ligado", 6_000)
+        if (!ligou) {
+            // Run #15 (2 de 3): clique durante o fling do scroll não
+            // registrou no switch. Reinspecionar o estado real; só
+            // clicar de novo se continua desligado. Assert final igual.
+            val retry = ensureVisible(tag = "nevi_fallback_switch")
+            log("fallback nao ligou no 1o clique; switch marcado=${retry.isChecked}")
+            if (!retry.isChecked) {
+                retry.click()
+                device.waitForIdle(1_500)
+            }
+            ligou = waitText("Fallback ligado", 10_000)
+        }
         log("fallback ligado=$ligou")
-        assertTrue("fallback nao ligou", ligou)
+        if (!ligou) failWithDump("fallback nao ligou")
+        assertTrue(
+            "fallback nao persistiu ligado",
+            ProviderManager.getFallbackSettings(context).enabled
+        )
         for (nome in listOf("Groq", "Cerebras")) {
-            val box = ensureVisible(tag = "nevi_fallback_provider_" + slug(nome))
+            var box = ensureVisible(tag = "nevi_fallback_provider_" + slug(nome))
             if (!box.isChecked) {
                 box.click()
                 device.waitForIdle(1_200)
+                box = ensureVisible(tag = "nevi_fallback_provider_" + slug(nome))
+            }
+            if (!box.isChecked) {
+                log("autorizado $nome nao marcou no 1o clique; clicando de novo")
+                box.click()
+                device.waitForIdle(1_200)
+                box = ensureVisible(tag = "nevi_fallback_provider_" + slug(nome))
             }
             assertTrue("autorizado $nome nao marcado", box.isChecked)
         }
