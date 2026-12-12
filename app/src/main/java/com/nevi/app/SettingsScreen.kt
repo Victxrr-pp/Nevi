@@ -133,6 +133,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
     var keyLoaded by remember { mutableStateOf(false) }
     var showKey by remember { mutableStateOf(false) }
     var saveMessage by remember { mutableStateOf<String?>(null) }
+    // Feedback de modelo/provedor renderizado no cartão do provedor,
+    // junto aos botões: antes ia para saveMessage, exibido só no
+    // cartão de chaves (fora da viewport ao salvar modelo — run #14,
+    // usuário e teste não viam confirmação nenhuma).
+    var providerMessage by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var storeStatus by remember { mutableStateOf<SecureStoreStatus?>(null) }
     var configured by remember { mutableStateOf<List<ProviderId>>(emptyList()) }
@@ -155,6 +160,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
         keyLoaded = false
         saveMessage = null
         saveError = null
+        providerMessage = null
         modelsMessage = null
         availableModels = emptyList()
         modelText = ProviderManager.getSelectedModel(context, editingProvider)
@@ -293,7 +299,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     onClick = {
                         ProviderManager.setSelectedModel(context, editingProvider, modelText)
                         modelText = ProviderManager.getSelectedModel(context, editingProvider)
-                        saveMessage = "Modelo de ${editingProvider.displayName} salvo: $modelText"
+                        providerMessage = "Modelo de ${editingProvider.displayName} salvo: $modelText"
                         saveError = null
                     },
                     modifier = Modifier.testTag("nevi_save_model"),
@@ -305,13 +311,17 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     onClick = {
                         activeProvider = editingProvider
                         ProviderManager.setSelectedProvider(context, editingProvider)
-                        saveMessage = "${editingProvider.displayName} agora é o provedor ativo."
+                        providerMessage = "${editingProvider.displayName} agora é o provedor ativo."
                         saveError = null
                     },
                     modifier = Modifier.testTag("nevi_use_provider"),
                     enabled = editingProvider != activeProvider,
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Usar este provedor") }
+            }
+            if (providerMessage != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(providerMessage!!, color = NeviNeonGreen, fontSize = 14.sp)
             }
             Spacer(modifier = Modifier.height(8.dp))
             if (editingProvider.supportsModelListing) {

@@ -159,9 +159,12 @@ abstract class DemoBase {
     /** Bounds inteiramente dentro da viewport (não só o centro). */
     protected fun fullyVisible(obj: UiObject2): Boolean {
         val b = obj.visibleBounds
+        // Bordas tocando o limite = elemento clipado (run #14 suite2:
+        // Voltar com bounds y=0..127, centro na status bar, clique
+        // engolido). Exigir margem de 1px força rolar até caber.
         return b.width() > 0 && b.height() > 0 &&
-            b.left >= 0 && b.top >= 0 &&
-            b.right <= device.displayWidth && b.bottom <= device.displayHeight
+            b.left > 0 && b.top > 0 &&
+            b.right < device.displayWidth && b.bottom < device.displayHeight
     }
 
     /**
@@ -381,9 +384,17 @@ abstract class DemoBase {
         // Seta no topo da coluna rolavel: ensureVisible rola ate os
         // bounds ficarem inteiramente na viewport antes de clicar.
         clickTag("nevi_settings_back", desc = "Voltar")
+        var voltou = waitTag("nevi_message_field", 10_000)
+        if (!voltou && findByTag("nevi_settings_back") != null) {
+            // Ainda em Configurações (clique não registrou): uma
+            // segunda tentativa inspecionada, não loop cego.
+            log("voltar-ao-chat: ainda em configuracoes, clicando de novo")
+            clickTag("nevi_settings_back", desc = "Voltar")
+            voltou = waitTag("nevi_message_field", 10_000)
+        }
         assertTrue(
             "nao voltou ao chat",
-            waitTag("nevi_message_field", 10_000) && waitTag("nevi_send", 5_000)
+            voltou && waitTag("nevi_send", 5_000)
         )
     }
 
@@ -479,6 +490,10 @@ abstract class DemoBase {
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
         assertTrue("modelo Groq nao salvou", waitText("Modelo de Groq salvo", 10_000))
+        assertEquals(
+            "openai/gpt-oss-120b",
+            ProviderManager.getSelectedModel(context, ProviderId.GROQ)
+        )
         shot("15-groq-modelo-selecionado")
         val outros = listOf(
             "Meta Model API" to "16-provedor-meta-model-api",
@@ -503,6 +518,11 @@ abstract class DemoBase {
         val metaAtiva = waitText("Meta Model API agora é o provedor ativo", 10_000)
         log("meta virou provedor ativo=$metaAtiva")
         assertTrue("Meta nao virou provedor ativo", metaAtiva)
+        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        assertEquals(
+            "muse-spark-1.2",
+            ProviderManager.getSelectedModel(context, ProviderId.META)
+        )
         shot("21-meta-ativa-modelo-manual")
     }
 
@@ -587,6 +607,11 @@ abstract class DemoBase {
         assertTrue(
             "Meta nao virou provedor ativo",
             waitText("Meta Model API agora é o provedor ativo", 10_000)
+        )
+        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        assertEquals(
+            "muse-spark-1.2",
+            ProviderManager.getSelectedModel(context, ProviderId.META)
         )
         backToChat()
         shot("25-chat-antes-de-fechar")
@@ -716,6 +741,10 @@ class DemoNeviInstrumentedTest : DemoBase() {
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
         assertTrue("modelo Groq nao salvou", waitText("Modelo de Groq salvo", 10_000))
+        assertEquals(
+            "openai/gpt-oss-120b",
+            ProviderManager.getSelectedModel(context, ProviderId.GROQ)
+        )
         shot("15-groq-modelo-selecionado")
         for ((nome, foto) in listOf(
             "Meta Model API" to "16-provedor-meta-model-api",
@@ -738,6 +767,11 @@ class DemoNeviInstrumentedTest : DemoBase() {
         assertTrue(
             "Meta nao virou provedor ativo",
             waitText("Meta Model API agora é o provedor ativo", 10_000)
+        )
+        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        assertEquals(
+            "muse-spark-1.2",
+            ProviderManager.getSelectedModel(context, ProviderId.META)
         )
         shot("21-meta-ativa-modelo-manual")
     }
