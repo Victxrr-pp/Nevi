@@ -181,13 +181,23 @@ abstract class DemoBase {
         device.findObjects(byTag(tag)).firstOrNull()
 
     protected fun findCandidate(tag: String?, desc: String?, text: String?): UiObject2? {
-        if (tag != null) findByTag(tag)?.let { return it }
+        // Run #16 (provedores, 3/3): com o chip Meta fora da viewport,
+        // a tag some da arvore de acessibilidade e o fallback por
+        // texto casava com o rotulo "Meta Model API (sem chave)" do
+        // cartao de fallback (bounds 322..1286x84, nao clicavel,
+        // checkbox desabilitado) — clique sem efeito, edicao nunca
+        // abria. O chip real tem bounds 154..706x168 e, quando
+        // visivel, a tag casa (persistencia/fallback passaram).
+        // Regra: tag especificada = SO a tag casa; ausencia significa
+        // "rolar ate ela aparecer", nunca substituir por texto/desc
+        // de outro elemento. Desc/texto so quando nao ha tag, e
+        // texto somente exato (contains casa rotulos "(sem chave)").
+        if (tag != null) return findByTag(tag)
         if (desc != null) {
             device.findObjects(By.desc(desc)).firstOrNull()?.let { return it }
         }
         if (text != null) {
-            val all = device.findObjects(By.textContains(text))
-            (all.firstOrNull { it.text == text } ?: all.firstOrNull())?.let { return it }
+            device.findObjects(By.text(text)).firstOrNull()?.let { return it }
         }
         return null
     }
@@ -207,7 +217,7 @@ abstract class DemoBase {
         hideKeyboard()
         var downScrolls = 0
         var upScrolls = 0
-        repeat(16) { attempt ->
+        repeat(24) { attempt ->
             val obj = findCandidate(tag, desc, text)
             if (obj != null && fullyVisible(obj)) {
                 // Run #15: durante o fling do scroll os bounds lidos
@@ -223,7 +233,7 @@ abstract class DemoBase {
                 if (again != null && fullyVisible(again) &&
                     again.visibleBounds == firstBounds
                 ) {
-                    log("visivel: tag=$tag desc=$desc texto=$text bounds=${again.visibleBounds} habilitado=${again.isEnabled} tentativas=$attempt")
+                    log("visivel: tag=$tag desc=$desc texto=$text res=${again.resourceName} textoReal=${again.text} clicavel=${again.isClickable} bounds=${again.visibleBounds} habilitado=${again.isEnabled} tentativas=$attempt")
                     return again
                 }
                 log(
@@ -245,7 +255,7 @@ abstract class DemoBase {
                 downScrolls < 6 -> {
                     safeVerticalSwipe(0.72, 0.38); downScrolls++
                 }
-                upScrolls < 10 -> {
+                upScrolls < 16 -> {
                     safeVerticalSwipe(0.38, 0.72); upScrolls++
                 }
                 else -> failWithDump(
