@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.nevi.app.ui.theme.NeviTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.semantics
@@ -21,7 +22,7 @@ class MainActivity : ComponentActivity() {
                 // testTags estaveis expostos como resource-id para a
                 // demonstracao instrumentada (UiAutomator By.res).
                 // Sem efeito visual/comportamental.
-                Box(Modifier.semantics { testTagsAsResourceId = true }) {
+                Box(Modifier.fillMaxSize().semantics(mergeDescendants = false) { testTagsAsResourceId = true }) {
                     ChatScreen()
                 }
             }

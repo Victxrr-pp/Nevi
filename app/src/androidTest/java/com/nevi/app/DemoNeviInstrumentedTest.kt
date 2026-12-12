@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runners.MethodSorters
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
 
 /**
  * DEMONSTRAÇÃO PRÁTICA da Nevi no emulador — arquitetura anti-flake
@@ -162,8 +163,18 @@ abstract class DemoBase {
             b.right <= device.displayWidth && b.bottom <= device.displayHeight
     }
 
+    /**
+     * Seletor de testTag tolerante ao formato do resource-id: o Compose
+     * pode expor a tag pura ("nevi_message_field") ou qualificada
+     * ("com.nevi.app:id/nevi_message_field") conforme a versão; o
+     * By.res literal só casa um dos formatos (suspeita do run #12,
+     * 21/21 "tela principal nao apareceu" com a Activity exibida).
+     */
+    protected fun byTag(tag: String): By =
+        By.res(Pattern.compile("^(.*:id/)?" + Pattern.quote(tag) + "$"))
+
     protected fun findByTag(tag: String): UiObject2? =
-        device.findObjects(By.res(tag)).firstOrNull()
+        device.findObjects(byTag(tag)).firstOrNull()
 
     protected fun findCandidate(tag: String?, desc: String?, text: String?): UiObject2? {
         if (tag != null) findByTag(tag)?.let { return it }
@@ -248,10 +259,10 @@ abstract class DemoBase {
     }
 
     protected fun waitText(text: String, timeoutMs: Long = 8_000): Boolean =
-        device.wait(Until.hasObject(By.textContains(text)), timeoutMs)
+        device.wait(Until.hasObject(By.textContains(text)), timeoutMs) == true
 
     protected fun waitTag(tag: String, timeoutMs: Long = 8_000): Boolean =
-        device.wait(Until.hasObject(By.res(tag)), timeoutMs)
+        device.wait(Until.hasObject(byTag(tag)), timeoutMs) == true
 
     protected fun typeInTag(tag: String, value: String) {
         val field = ensureVisible(tag = tag)
@@ -277,16 +288,57 @@ abstract class DemoBase {
         Thread.sleep(350)
     }
 
+    /** Sinais reais da tela principal (tag, descrições e textos). */
+    protected fun mainScreenSignal(): String? {
+        if (findByTag("nevi_message_field") != null) return "tag=nevi_message_field"
+        if (findByTag("nevi_open_settings") != null) return "tag=nevi_open_settings"
+        if (device.findObjects(By.desc("Configurações")).isNotEmpty()) return "desc=Configurações"
+        if (device.findObjects(By.desc("Menu")).isNotEmpty()) return "desc=Menu"
+        if (device.findObjects(By.textContains("Digite algo")).isNotEmpty()) return "texto=Digite algo"
+        if (device.findObjects(By.textContains("Nevi está")).isNotEmpty()) return "texto=Nevi está"
+        return null
+    }
+
+    /** Registra ids/textos visíveis para diagnosticar seletor x árvore real. */
+    protected fun logVisibleTree(root: UiObject2?, depth: Int = 0, budget: IntArray = intArrayOf(80)) {
+        if (root == null || budget[0] <= 0 || depth > 12) return
+        budget[0]--
+        val res = root.resourceName
+        val txt = root.text
+        val desc = root.contentDescription
+        if (res != null || !txt.isNullOrBlank() || !desc.isNullOrBlank()) {
+            log("arvore d=$depth res=$res texto=$txt desc=$desc bounds=${root.visibleBounds}")
+        }
+        root.children.forEach { logVisibleTree(it, depth + 1, budget) }
+    }
+
     protected fun launchApp() {
+        step("lancar-app")
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            ?: failWithDump("sem launch intent para ${context.packageName}")
         context.startActivity(intent)
-        device.wait(Until.hasObject(By.pkg(context.packageName).depth(0)), 20_000)
-        device.waitForIdle(2_500)
-        Thread.sleep(1_200)
-        assertTrue(
-            "tela principal nao apareceu",
-            waitTag("nevi_message_field", 20_000) || waitText("Nevi está", 5_000)
+        val deadline = System.currentTimeMillis() + 45_000
+        var attempt = 0
+        while (System.currentTimeMillis() < deadline) {
+            attempt++
+            device.waitForIdle(1_500)
+            val signal = mainScreenSignal()
+            log(
+                "launchApp tentativa=$attempt pacote=${device.currentPackageName} " +
+                    "sinal=$signal"
+            )
+            if (signal != null && device.currentPackageName == context.packageName) {
+                Thread.sleep(600)
+                return
+            }
+            Thread.sleep(1_000)
+        }
+        // Falha com evidência completa (run #12 não salvou nada porque
+        // era assertTrue puro): screenshot + hierarquia + árvore no log.
+        logVisibleTree(device.findObject(By.pkg(context.packageName).depth(0)))
+        failWithDump(
+            "tela principal nao apareceu em 45s (pacote=${device.currentPackageName})"
         )
     }
 

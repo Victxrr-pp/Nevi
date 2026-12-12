@@ -27,7 +27,9 @@ run_classe() {
   ROTULO="$2"
   adb shell pm clear com.nevi.app
   adb shell am instrument -w -e class "com.nevi.app.$CLASSE" com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee "resultados/$ROTULO.txt"
-  adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+  mkdir -p "demo-screenshots/$ROTULO"
+  adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. "demo-screenshots/$ROTULO/" || true
+  cp -n "demo-screenshots/$ROTULO/"* demo-screenshots/ 2>/dev/null || true
   if grep -q "^OK (" "resultados/$ROTULO.txt"; then
     echo "PASSOU $ROTULO"
   else
@@ -40,11 +42,15 @@ run_persistencia() {
   ROTULO="$1"
   adb shell pm clear com.nevi.app
   adb shell am instrument -w -e class com.nevi.app.DemoPersistenciaFase1Test com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee "resultados/$ROTULO-fase1.txt"
-  adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+  mkdir -p "demo-screenshots/$ROTULO-fase1"
+  adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. "demo-screenshots/$ROTULO-fase1/" || true
+  cp -n "demo-screenshots/$ROTULO-fase1/"* demo-screenshots/ 2>/dev/null || true
   adb shell am force-stop com.nevi.app
   sleep 2
   adb shell am instrument -w -e class com.nevi.app.DemoPersistenciaFase2Test com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee "resultados/$ROTULO-fase2.txt"
-  adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. demo-screenshots/ || true
+  mkdir -p "demo-screenshots/$ROTULO-fase2"
+  adb pull /sdcard/Android/data/com.nevi.app/files/demo-screenshots/. "demo-screenshots/$ROTULO-fase2/" || true
+  cp -n "demo-screenshots/$ROTULO-fase2/"* demo-screenshots/ 2>/dev/null || true
   if grep -q "^OK (" "resultados/$ROTULO-fase1.txt" && grep -q "^OK (" "resultados/$ROTULO-fase2.txt"; then
     echo "PASSOU $ROTULO"
   else
@@ -64,12 +70,18 @@ suite() {
   run_persistencia "$PREFIXO-persistencia"
 }
 
+echo "== CANARIO: abertura (falha rapido com diagnostico) =="
+run_classe DemoAberturaNavegacaoTest "canario-abertura"
+if [ "$FALHAS" -ne 0 ]; then
+  echo "CANARIO FALHOU: abortando antes das 21 repeticoes; evidencias em demo-screenshots/canario-abertura/"
+else
 echo "== TESTES ISOLADOS =="
 suite isolado
 echo "== SUITE COMPLETA 1/2 =="
 suite suite1
 echo "== SUITE COMPLETA 2/2 =="
 suite suite2
+fi
 
 adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt
 grep -q "^OK (" cofre-instrumentacao.txt || FALHAS=$((FALHAS + 1))
