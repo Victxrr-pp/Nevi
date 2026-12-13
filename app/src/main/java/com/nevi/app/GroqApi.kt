@@ -23,7 +23,9 @@ data class ChatRequest(
     val messages: List<Message>,
     val max_tokens: Int? = null,
     val max_completion_tokens: Int? = null,
-    val reasoning_effort: String? = null
+    val reasoning_effort: String? = null,
+    /** true = SSE token a token (Etapa A.1); nulo é omitido pelo Gson. */
+    val stream: Boolean? = null
 )
 
 /** Resposta pode vir com choices/message/content nulos (modelos de

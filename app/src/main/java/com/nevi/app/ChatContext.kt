@@ -49,7 +49,8 @@ object ChatContext {
             messages = buildContext(history, provider.inputTokenBudget),
             max_tokens = if (useCompletion) null else NeviConfig.MAX_TOKENS,
             max_completion_tokens = if (useCompletion) NeviConfig.MAX_TOKENS else null,
-            reasoning_effort = provider.reasoningEffort
+            reasoning_effort = provider.reasoningEffort,
+            stream = if (provider.supportsStreaming) true else null
         )
     }
 

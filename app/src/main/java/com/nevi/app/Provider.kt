@@ -24,6 +24,9 @@ enum class ProviderId(
     val keyHelpUrl: String,
     val supportsVision: Boolean,
     val supportsTools: Boolean,
+    /** Streaming SSE (stream:true, delta.content) confirmado na doc oficial
+     *  de cada provedor em 12/12/2026 — ver docs/PROVIDERS.md. */
+    val supportsStreaming: Boolean,
     /** Janela de contexto documentada do modelo padrão (tokens). */
     val contextTokens: Int,
     /** Orçamento aproximado de tokens de ENTRADA por requisição.
@@ -52,11 +55,12 @@ enum class ProviderId(
         keyHelpUrl = "https://dev.meta.ai",
         supportsVision = true,
         supportsTools = true,
+        supportsStreaming = true,
         contextTokens = 1_048_576,
         inputTokenBudget = 32_000,
         supportsModelListing = false, // GET /models não confirmado na doc oficial
         knownModels = listOf("muse-spark-1.3", "muse-spark-1.2"),
-        capabilityNote = "Muse Spark proprietário da Meta; visão e ferramentas documentadas. Streaming existe na API, mas a Nevi ainda não usa.",
+        capabilityNote = "Muse Spark proprietário da Meta; visão e ferramentas documentadas. Streaming SSE usado pela Nevi.",
         maxTokensField = "max_tokens",
         reasoningEffort = "minimal"
     ),
@@ -70,6 +74,7 @@ enum class ProviderId(
         keyHelpUrl = "https://console.groq.com/keys",
         supportsVision = false, // só qwen3.8-27b (preview) tem visão; gpt-oss é texto puro
         supportsTools = true,
+        supportsStreaming = true,
         contextTokens = 131_072,
         inputTokenBudget = 6_000,
         supportsModelListing = true,
@@ -88,6 +93,7 @@ enum class ProviderId(
         keyHelpUrl = "https://cloud.cerebras.ai",
         supportsVision = false, // só qwen-3.8-27b tem visão
         supportsTools = true,
+        supportsStreaming = true,
         contextTokens = 131_072,
         inputTokenBudget = 24_000,
         supportsModelListing = true,
@@ -106,6 +112,7 @@ enum class ProviderId(
         keyHelpUrl = "https://api.together.ai",
         supportsVision = true, // apenas nos modelos de visão
         supportsTools = true,
+        supportsStreaming = true,
         contextTokens = 131_072,
         inputTokenBudget = 24_000,
         supportsModelListing = true,
@@ -124,6 +131,7 @@ enum class ProviderId(
         keyHelpUrl = "https://fireworks.ai/account/api-keys",
         supportsVision = true, // apenas nos modelos de visão
         supportsTools = true,
+        supportsStreaming = true,
         contextTokens = 131_072,
         inputTokenBudget = 24_000,
         supportsModelListing = false, // GET /models não confirmado na doc oficial
@@ -142,6 +150,7 @@ enum class ProviderId(
         keyHelpUrl = "https://openrouter.ai/keys",
         supportsVision = true, // depende do modelo roteado
         supportsTools = true,
+        supportsStreaming = true,
         contextTokens = 131_072,
         inputTokenBudget = 24_000,
         supportsModelListing = true,

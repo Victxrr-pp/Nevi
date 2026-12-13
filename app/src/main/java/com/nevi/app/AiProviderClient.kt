@@ -1,7 +1,16 @@
 package com.nevi.app
 
 import android.content.Context
+import com.google.gson.Gson
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -17,6 +26,23 @@ import java.util.concurrent.TimeUnit
  */
 object AiClientFactory {
     private val services = mutableMapOf<String, AiChatService>()
+    private val clients = mutableMapOf<String, OkHttpClient>()
+
+    /** Cliente OkHttp compartilhado (Retrofit e streaming SSE usam o mesmo,
+     *  inclusive o RetryInterceptor — retry só antes do corpo do stream). */
+    fun getOkHttpClient(baseUrl: String): OkHttpClient {
+        val key = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        return synchronized(clients) {
+            clients.getOrPut(key) {
+                OkHttpClient.Builder()
+                    .connectTimeout(NeviConfig.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .readTimeout(NeviConfig.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .writeTimeout(NeviConfig.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .addInterceptor(RetryInterceptor())
+                    .build()
+            }
+        }
+    }
 
     fun getService(provider: ProviderId): AiChatService =
         getService(provider.baseUrl)
@@ -28,15 +54,9 @@ object AiClientFactory {
     }
 
     private fun buildService(baseUrl: String): AiChatService {
-        val okHttpClient = OkHttpClient.Builder()
-            .connectTimeout(NeviConfig.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(NeviConfig.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .writeTimeout(NeviConfig.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .addInterceptor(RetryInterceptor())
-            .build()
         return Retrofit.Builder()
             .baseUrl(if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/")
-            .client(okHttpClient)
+            .client(getOkHttpClient(baseUrl))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(AiChatService::class.java)
@@ -149,9 +169,102 @@ sealed class KeyValidationResult {
 /** Chamadas reais aos provedores (chat, listagem, validação). */
 object ProviderClient {
 
+    /** Resposta inteira (sem streaming). Remove stream:true se presente. */
     suspend fun chat(provider: ProviderId, apiKey: String, request: ChatRequest): ChatResponse =
         AiClientFactory.getService(provider)
-            .chat(ProviderId.authHeaders(provider, apiKey), request)
+            .chat(ProviderId.authHeaders(provider, apiKey), request.copy(stream = null))
+
+    /**
+     * Streaming SSE (Etapa A.1): envia stream:true e entrega cada token
+     * em [onToken] assim que chega. Cancelar a coroutine cancela a
+     * chamada OkHttp de verdade (invokeOnCancellation -> call.cancel()).
+     * Erro HTTP antes do stream vira [StreamHttpException]; erro no meio
+     * ou EOF sem [DONE] vira [StreamFailedException] — quem chama decide
+     * pelo parcial já entregue. Retorna o texto completo acumulado.
+     */
+    suspend fun chatStream(
+        provider: ProviderId,
+        apiKey: String,
+        request: ChatRequest,
+        onToken: (String) -> Unit
+    ): String = chatStream(
+        provider.baseUrl,
+        ProviderId.authHeaders(provider, apiKey),
+        request,
+        onToken
+    )
+
+    /** Variante por baseUrl/headers — usada nos testes com servidor
+     *  simulado local (MockWebServer/emulador), nunca com chave real. */
+    suspend fun chatStream(
+        baseUrl: String,
+        headers: Map<String, String>,
+        request: ChatRequest,
+        onToken: (String) -> Unit
+    ): String {
+        val url = (if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/") + "chat/completions"
+        val json = Gson().toJson(request.copy(stream = true))
+        val httpRequest = Request.Builder()
+            .url(url)
+            .header("Accept", "text/event-stream")
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
+            .post(json.toRequestBody("application/json".toMediaType()))
+            .build()
+        val call = AiClientFactory.getOkHttpClient(baseUrl).newCall(httpRequest)
+        return withContext(Dispatchers.IO) {
+            val job = currentCoroutineContext()[kotlinx.coroutines.Job]
+            val cancellation = job?.invokeOnCancellation { call.cancel() }
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw StreamHttpException(
+                            response.code,
+                            try { response.body?.string()?.take(500) } catch (_: Exception) { null },
+                            response.header("Retry-After")
+                        )
+                    }
+                    val body = response.body
+                        ?: throw StreamFailedException("resposta sem corpo do provedor")
+                    val parser = SseParser()
+                    val accumulated = StringBuilder()
+                    fun handle(events: List<StreamEvent>) {
+                        for (event in events) {
+                            when (event) {
+                                is StreamEvent.Token -> {
+                                    accumulated.append(event.text)
+                                    onToken(event.text)
+                                }
+                                is StreamEvent.Failed ->
+                                    throw StreamFailedException(event.message)
+                                StreamEvent.Done -> Unit
+                            }
+                        }
+                    }
+                    val source = body.source()
+                    while (true) {
+                        ensureActive()
+                        val line = source.readUtf8Line() ?: break
+                        handle(parser.feed(line + "\n"))
+                        if (parser.sawDone) break
+                    }
+                    if (!parser.sawDone) {
+                        handle(parser.finish())
+                    }
+                    if (!parser.sawDone) {
+                        throw StreamFailedException(
+                            "o stream encerrou sem concluir ([DONE] não recebido)"
+                        )
+                    }
+                    accumulated.toString()
+                }
+            } catch (e: IOException) {
+                if (job?.isCancelled == true) throw CancellationException(e.message)
+                throw e
+            } finally {
+                cancellation?.dispose()
+            }
+        }
+    }
 
     /** Lista modelos via GET /models onde documentado; ids limpos e únicos. */
     suspend fun listModels(provider: ProviderId, apiKey: String): List<String> {
