@@ -30,6 +30,8 @@ on:
       - "app/src/main/java/com/nevi/app/SettingsScreen.kt"
       - "app/build.gradle.kts"
       - "gradle/libs.versions.toml"
+      - "app/src/main/java/com/nevi/app/ChatViewModel.kt"
+      - "app/src/main/java/com/nevi/app/Streaming.kt"
       - ".github/workflows/demo-emulator.yml"
       - ".github/scripts/demo-emulador.sh"
 
@@ -66,7 +68,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Build APK e APK de teste
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
+        run: ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease --stacktrace
 
       - name: Demonstracao no emulador (screenshots reais)
         uses: reactivecircus/android-emulator-runner@v2
@@ -78,6 +80,17 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/demo-emulador.sh
+
+      - name: Smoke release minificado no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: Nexus 6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: adb install -r app/build/outputs/apk/release/app-release.apk && adb shell am start -n com.nevi.app/.MainActivity && sleep 8 && adb shell pidof com.nevi.app
 
       - name: Upload screenshots da demonstracao
         if: always()
