@@ -294,7 +294,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     focusedTextColor = neviTextPrimary(),
                     unfocusedTextColor = neviTextPrimary(),
                     focusedContainerColor = neviBackground(),
-                    unfocusedContainerColor = NeviDarkBackground
+                    unfocusedContainerColor = neviBackground()
                 ),
                 shape = RoundedCornerShape(12.dp)
             )
@@ -462,7 +462,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                     focusedTextColor = neviTextPrimary(),
                     unfocusedTextColor = neviTextPrimary(),
                     focusedContainerColor = neviBackground(),
-                    unfocusedContainerColor = NeviDarkBackground
+                    unfocusedContainerColor = neviBackground()
                 ),
                 shape = RoundedCornerShape(12.dp),
                 enabled = keyLoaded && storeStatus != SecureStoreStatus.CORRUPT
