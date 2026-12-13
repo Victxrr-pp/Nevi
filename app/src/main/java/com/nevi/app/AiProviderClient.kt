@@ -177,7 +177,12 @@ object ProviderClient {
     /**
      * Streaming SSE (Etapa A.1): envia stream:true e entrega cada token
      * em [onToken] assim que chega. Cancelar a coroutine cancela a
-     * chamada OkHttp de verdade (invokeOnCancellation -> call.cancel()).
+     * chamada OkHttp de verdade: o handler registrado com
+     * invokeOnCompletion(onCancelling = true) dispara no início do
+     * cancelamento do Job e chama call.cancel(), encerrando a
+     * requisição HTTP/SSE — não é só a UI parando de exibir tokens.
+     * (invokeOnCancellation não existe em Job; é método de
+     * CancellableContinuation — foi o erro de compilação do CI.)
      * Erro HTTP antes do stream vira [StreamHttpException]; erro no meio
      * ou EOF sem [DONE] vira [StreamFailedException] — quem chama decide
      * pelo parcial já entregue. Retorna o texto completo acumulado.
@@ -213,7 +218,12 @@ object ProviderClient {
         val call = AiClientFactory.getOkHttpClient(baseUrl).newCall(httpRequest)
         return withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()[kotlinx.coroutines.Job]
-            val cancellation = job?.invokeOnCancellation { call.cancel() }
+            // onCancelling=true: dispara assim que o cancelamento começa,
+            // sem esperar os filhos terminarem; cause != null só em
+            // cancelamento/falha, nunca em conclusão normal.
+            val cancellation = job?.invokeOnCompletion(onCancelling = true) { cause ->
+                if (cause != null) call.cancel()
+            }
             try {
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
