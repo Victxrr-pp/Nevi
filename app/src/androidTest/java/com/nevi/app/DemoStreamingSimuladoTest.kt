@@ -7,8 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicReference
@@ -36,24 +35,39 @@ class DemoStreamingSimuladoTest {
             var socket: Socket? = null
             try {
                 socket = server.accept()
+                socket.soTimeout = 30_000
                 val input = socket.getInputStream()
-                val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
-                var contentLength = 0
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    if (line.startsWith("Content-Length:", ignoreCase = true)) {
-                        contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                // Ler a requisição em BYTES: Content-Length conta bytes
+                // e o corpo tem UTF-8 multibyte (system prompt com
+                // acentos), logo bytes > caracteres. Ler contentLength
+                // caracteres (versão anterior) esperava dados que nunca
+                // chegam: deadlock até o read timeout de 60s do cliente
+                // (Demo #31: 0/2, SocketTimeoutException, 70s).
+                val headerBytes = ByteArrayOutputStream()
+                var matched = 0
+                val terminator = "\r\n\r\n".toByteArray(Charsets.US_ASCII)
+                while (matched < terminator.size) {
+                    val b = input.read()
+                    if (b < 0) break
+                    headerBytes.write(b)
+                    matched = when {
+                        b == terminator[matched].toInt() -> matched + 1
+                        b == '\r'.code -> 1
+                        else -> 0
                     }
                 }
-                val bodyChars = CharArray(contentLength)
+                val headers = headerBytes.toString(Charsets.ISO_8859_1.name())
+                val contentLength = headers.lineSequence()
+                    .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                    ?.substringAfter(":")?.trim()?.toIntOrNull() ?: 0
+                val bodyBytes = ByteArray(contentLength)
                 var read = 0
                 while (read < contentLength) {
-                    val n = reader.read(bodyChars, read, contentLength - read)
+                    val n = input.read(bodyBytes, read, contentLength - read)
                     if (n < 0) break
                     read += n
                 }
-                capturedBody.set(String(bodyChars, 0, read))
+                capturedBody.set(String(bodyBytes, 0, read, Charsets.UTF_8))
                 val out = socket.getOutputStream()
                 val total = pieces.sumOf { it.size }
                 out.write(
