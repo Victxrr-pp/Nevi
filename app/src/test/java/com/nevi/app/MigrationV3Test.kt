@@ -4,6 +4,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nevi.app.data.ConversationEntity
 import com.nevi.app.data.MIGRATION_1_2
 import com.nevi.app.data.MIGRATION_2_3
+import com.nevi.app.data.MIGRATION_3_4
 import com.nevi.app.data.MessageEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,13 +62,15 @@ class MigrationV3Test {
     }
 
     @Test
-    fun `banco esta na versao 3`() {
-        // Cadeia completa e sem buracos: 1 -> 2 -> 3. Se a versão do
+    fun `banco esta na versao 4`() {
+        // Cadeia completa e sem buracos: 1 -> 2 -> 3 -> 4. Se a versão do
         // banco subir sem migração correspondente, este teste quebra.
         assertEquals(1, MIGRATION_1_2.startVersion)
         assertEquals(2, MIGRATION_1_2.endVersion)
         assertEquals(2, MIGRATION_2_3.startVersion)
         assertEquals(3, MIGRATION_2_3.endVersion)
+        assertEquals(3, MIGRATION_3_4.startVersion)
+        assertEquals(4, MIGRATION_3_4.endVersion)
     }
 
     @Test
