@@ -6,7 +6,7 @@ O Nevi é uma inteligência artificial pessoal com personalidade forte, memória
 - [x] Documentação e Planejamento
 - [x] Fase 1: Estrutura Android e Interface Base
 - [x] Fase 2: Memória Local (Room) — histórico persistido; sem busca, sem sumarização, sem memória entre conversas
-- [x] Fase 3: Multi-provedores — Meta Model API (Muse Spark), Groq, Cerebras, Together AI, Fireworks AI e OpenRouter, cada usuário com as próprias chaves (BYOK). Sem streaming, sem voz, sem visão nesta etapa.
+- [x] Fase 3: Multi-provedores — Meta Model API (Muse Spark), Groq, Cerebras, Together AI, Fireworks AI e OpenRouter, cada usuário com as próprias chaves (BYOK). Streaming SSE token a token nos 6 provedores (Etapa A); sem voz e sem visão nesta etapa.
 
 Estabilização P0 na branch `estabilizacao/p0-correcoes` (run #90 verde). A branch `multi-provedores` integra as correções da P0 e a campanha de correção pós-auditoria de 11/12/2026 (P1–P17): fallback só com consentimento explícito, chave de cada provedor só enviada ao próprio provedor, seleção de provedor/modelo na UI, listagem de modelos onde a API documenta, validação de chave contra a API, cofre recuperável e testes unitários/HTTP simulado/SQLite real em JVM.
 
@@ -22,7 +22,16 @@ Estabilização P0 na branch `estabilizacao/p0-correcoes` (run #90 verde). A bra
 - **Provado no CI** (`./gradlew testDebugUnitTest assembleDebug`): compilação, testes unitários, HTTP simulado (MockWebServer), migrações Room em SQLite real via JDBC e cofre DataStore+Tink em disco (JVM). Artefato `Nevi-Debug-APK` gerado a cada push.
 - **Não provado**: nenhum provedor foi chamado com chave real nesta campanha (nenhuma credencial real estava disponível); Android Keystore real e migração em aparelho dependem de teste instrumentado (`connectedDebugAndroidTest`, sem emulador no CI atual). O nível de validação por provedor está em `docs/PROVIDERS.md`.
 - **Release/minify**: não ativado — o CI só comprova Debug; ativar sem build release testado arriscaria quebrar Retrofit/Gson/Room/Tink. `versionCode=2`, `versionName=1.1.0`.
-- **Streaming/visão/ferramentas**: as APIs suportam em parte, mas a Nevi ainda não usa; a UI informa as capacidades por provedor sem prometer o que não existe.
+- **Streaming**: SSE (`stream:true`, `delta.content`, `[DONE]`) nos 6
+  provedores, suporte confirmado por provedor em `docs/PROVIDERS.md`.
+  Bolha cresce token a token; erro antes do 1º token é banner sem
+  salvar mensagem; erro/cancelamento depois do 1º token salva o
+  parcial marcado como interrompido; fallback só antes do 1º token e
+  só com consentimento. Provado por testes unitários/MockWebServer e
+  por servidor simulado rotulado no emulador; conversa real continua
+  dependendo da chave do usuário no aparelho.
+- **Visão/ferramentas**: as APIs suportam em parte, mas a Nevi ainda não
+  usa; a UI informa as capacidades por provedor sem prometer o que não existe.
 - **gradlew** pode ficar com modo 100644 no Git (o workflow faz `chmod +x ./gradlew`).
 
 ## Tecnologias

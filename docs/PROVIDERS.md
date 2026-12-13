@@ -27,7 +27,7 @@ Nada foi presumido como igual entre provedores.
 | Prefixo da chave | Sem prefixo documentado | `gsk_…` | `csk-…` (fonte secundária) | `together-…` (fonte secundária) | `fw_…` | `sk-or-v1-…` |
 | Onde obter | dev.meta.ai | console.groq.com/keys | cloud.cerebras.ai → API Keys | api.together.ai → API Keys | fireworks.ai/account/api-keys | openrouter.ai/keys |
 | Modelos atuais | `muse-spark-1.3`, `muse-spark-1.2`, `muse-wonder-1.0`, `muse-ember-1.1` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | `gpt-oss-120b`, `qwen-3.8-27b` | `Qwen/Qwen3.5-9B`, `moonshotai/Kimi-K3.1-Pro` (gpt-oss e Llama-Turbo saíram do serverless em 2026) | `accounts/fireworks/models/gpt-oss-120b` | `openai/gpt-oss-20b`, `autor/modelo`; gratuitos `:free` |
-| Streaming | Sim | Sim | Sim | Sim | Sim | Sim |
+| Streaming SSE | Sim (`stream:true`, `delta.content`) | Sim | Sim | Sim | Sim | Sim (+ comentários `: OPENROUTER PROCESSING` e erro no meio do stream) |
 | Visão | Sim | Só `qwen3.8-27b` (preview) | Só `qwen-3.8-27b` (base64) | Sim, nos modelos de visão | Sim, nos modelos de visão | Depende do modelo |
 | Tools | Sim | Sim; gpt-oss sem parallel tool calls | Sim; gpt-oss rejeita tools+response_format | Sim | Sim (nem todo modelo) | Sim, repassado por modelo |
 | Contexto | 1.048.576 | 131.072 | gpt-oss 65k trial / 131k pago | Por modelo (`GET /v1/models`) | Por modelo | Por modelo; gratuitos até 1M |
@@ -72,9 +72,20 @@ Nada foi presumido como igual entre provedores.
 - Fallback só com consentimento explícito, provedores autorizados e
   ordem configuráveis; a chave de cada provedor só vai ao endpoint
   dele, inclusive na geração de título.
-- Streaming, visão e ferramentas: suportados em parte pelas APIs,
-  **não usados pela Nevi nesta etapa** — a UI informa a capacidade
-  sem prometer o recurso.
+- **Streaming (Etapa A, 12/12/2026)**: usado pela Nevi nos 6
+  provedores — suporte confirmado por provedor na documentação/SDK
+  oficial de cada um (fontes abaixo), nunca presumido igual:
+  `stream:true`, eventos SSE `data: {...delta.content...}`,
+  `data: [DONE]`. Particularidade da OpenRouter: comentários
+  keepalive `: OPENROUTER PROCESSING` (ignorados) e erro depois do
+  início do stream vem como chunk `error` com HTTP 200 (tratado como
+  interrupção, com o parcial salvo marcado). Fallback só antes do
+  1º token e só com consentimento; cancelar interrompe a requisição.
+  Provedor sem streaming confirmado cairia para resposta inteira —
+  hoje os 6 têm streaming confirmado, então esse caminho é só defesa.
+- Visão e ferramentas: suportadas em parte pelas APIs, **não usadas
+  pela Nevi nesta etapa** — a UI informa a capacidade sem prometer o
+  recurso.
 
 ## Nível de validação por provedor (honesto)
 
@@ -86,6 +97,22 @@ MockWebServer, lógica de fallback/consentimento, parse de modelos).
 **Pendente para validação real**: testar cada provedor com a chave
 do próprio usuário pelo botão "Testar chave na API" e uma conversa
 real, começando por Groq e Meta.
+
+## Fontes de streaming (verificadas em 12/12/2026)
+
+- Meta Model API: https://dev.meta.ai/docs/protocols/chat-completions
+  (`stream=True`, SSE, `chunk.choices[0].delta.content`)
+- Groq (SDK oficial): https://raw.githubusercontent.com/groq/groq-python/main/README.md
+  (streaming SSE, `stream=True`)
+- Cerebras (SDK oficial): https://pypi.org/project/cerebras-cloud-sdk/
+  (streaming SSE, `delta.content`; usage/time_info só no chunk final)
+- Together AI (SDK oficial): https://github.com/togethercomputer/together-py
+  (streaming SSE, `stream=True`)
+- Fireworks AI (SDK oficial): https://pypi.org/project/fireworks-ai/1.0.0a58/
+  (streaming SSE, `delta.content`)
+- OpenRouter: https://learn.openrouter.ai/courses/first-request/stream-it
+  (SSE, comentários `: OPENROUTER PROCESSING`, erro no meio do stream,
+  `[DONE]`)
 
 ## Fontes
 
