@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network security config SOMENTE debug (app/src/debug/res/xml).
+
+  Cleartext permitido apenas para o servidor local da demonstração de
+  streaming SIMULADO (DemoStreamingSimuladoTest): 127.0.0.1/localhost
+  dentro do próprio emulador. Qualquer outro domínio continua com
+  cleartext proibido (base-config false), igual à produção.
+
+  O build release não inclui este arquivo nem o overlay de manifest
+  que o referencia — provedores reais seguem só via HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

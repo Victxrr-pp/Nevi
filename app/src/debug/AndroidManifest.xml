@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overlay SOMENTE do build debug (app/src/debug).
+
+  A demonstração de streaming simulado (DemoStreamingSimuladoTest,
+  androidTest) sobe um servidor SSE local em http://127.0.0.1:<porta>
+  dentro do emulador — simulação rotulada, sem provedor/chave real.
+  Sem esta config, o Android bloqueia o cleartext para 127.0.0.1
+  (UnknownServiceException, Demo #28/#29).
+
+  Produção NÃO é afrouxada: este manifest não entra no release, e a
+  config referenciada só libera cleartext para 127.0.0.1/localhost.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:networkSecurityConfig="@xml/network_security_config_debug" />
+
+</manifest>
