@@ -568,16 +568,21 @@ abstract class DemoBase {
         if (!ativa) failWithDump("$displayName nao virou provedor ativo")
         // Confirmacoes adicionais de estado estavel (alem da
         // mensagem): rotulo "Ativo agora" e persistencia.
-        val rotuloAtivo = try {
-            findByTag("nevi_active_provider")?.text
-        } catch (e: Exception) {
-            null
-        }
+        // Demo #33 attempt2 (suite2-provedores): mensagem exata
+        // observada e virouAtivo=true, mas rotulo=null — o rotulo
+        // fica ACIMA dos chips/campo de modelo no cartao e, com a
+        // tela rolada ate o botao "Usar este provedor", sai da
+        // viewport e da arvore de acessibilidade (mesmo padrao dos
+        // runs #16/#17). findByTag cru nao prova ausencia: rolar
+        // ate o rotulo com ensureVisible (como a fase 2 da
+        // persistencia ja faz) e so entao ler o texto.
+        val rotuloAtivo = ensureVisible(tag = "nevi_active_provider").text
         log("rotulo ativo apos usarProvedor=$rotuloAtivo")
-        assertTrue(
-            "rotulo Ativo agora nao confirma $displayName: $rotuloAtivo",
-            rotuloAtivo?.startsWith("Ativo agora: $displayName") == true
-        )
+        if (rotuloAtivo?.startsWith("Ativo agora: $displayName") != true) {
+            failWithDump(
+                "rotulo Ativo agora nao confirma $displayName: $rotuloAtivo"
+            )
+        }
         assertEquals(provider, ProviderManager.getSelectedProvider(context))
     }
 
