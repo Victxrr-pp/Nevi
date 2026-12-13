@@ -262,7 +262,11 @@ object ProviderClient {
                         }
                         val source = body.source()
                         while (true) {
-                            continuation.ensureActive()
+                            // ensureActive é extensão de CoroutineContext/
+                            // Job/CoroutineScope — não existe em
+                            // CancellableContinuation (erro do Build #130).
+                            // continuation.context é a forma pública.
+                            continuation.context.ensureActive()
                             val line = source.readUtf8Line() ?: break
                             handle(parser.feed(line + "\n"))
                             if (parser.sawDone) break
