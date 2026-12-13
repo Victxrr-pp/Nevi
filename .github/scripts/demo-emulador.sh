@@ -83,6 +83,10 @@ echo "== SUITE COMPLETA 2/2 =="
 suite suite2
 fi
 
+# Streaming SSE com servidor SIMULADO local no emulador (rotulado;
+# nenhum provedor real, nenhuma chave real) — Etapa A.1.
+run_classe DemoStreamingSimuladoTest "streaming-simulado"
+
 adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt
 grep -q "^OK (" cofre-instrumentacao.txt || FALHAS=$((FALHAS + 1))
 
