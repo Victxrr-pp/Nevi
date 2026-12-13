@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,6 +58,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     var inputText by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var copiedId by remember { mutableStateOf<Long?>(null) }
+    var renameTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var renameText by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
     LaunchedEffect(copiedId) {
         if (copiedId != null) {
@@ -89,6 +92,38 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     if (showSettings) {
         SettingsScreen(onBack = { showSettings = false }, viewModel = viewModel)
     } else {
+        if (renameTarget != null) {
+            AlertDialog(
+                onDismissRequest = { renameTarget = null },
+                title = { Text("Renomear conversa", color = neviAccent()) },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        modifier = Modifier.fillMaxWidth().testTag("nevi_rename_field"),
+                        label = { Text("Novo título") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            renameTarget?.let { (id, _) ->
+                                viewModel.renameConversation(id, renameText)
+                            }
+                            renameTarget = null
+                        },
+                        modifier = Modifier.testTag("nevi_rename_save")
+                    ) { Text("Salvar", color = neviAccent()) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameTarget = null }) {
+                        Text("Cancelar", color = neviTextPrimary())
+                    }
+                },
+                containerColor = neviSurface()
+            )
+        }
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
@@ -131,11 +166,45 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 
                     Divider(color = neviBorder(), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
 
+                    // Busca no histórico (A.3): título e mensagens.
+                    OutlinedTextField(
+                        value = viewModel.searchQuery.value,
+                        onValueChange = { viewModel.searchConversations(it) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("nevi_search_field"),
+                        placeholder = { Text("Buscar conversas...", color = neviTextSecondary()) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = neviBorder(),
+                            unfocusedBorderColor = neviBorder(),
+                            focusedTextColor = neviTextPrimary(),
+                            unfocusedTextColor = neviTextPrimary(),
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
+                        ),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    if (viewModel.searchQuery.value.isNotBlank() &&
+                        viewModel.searchResults.isEmpty()
+                    ) {
+                        Text(
+                            "Nenhuma conversa encontrada.",
+                            color = neviTextSecondary(),
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+
                     LazyColumn(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(conversations, key = { it.id }) { chat ->
+                        val shownConversations =
+                            if (viewModel.searchQuery.value.isBlank()) conversations
+                            else viewModel.searchResults
+                        items(shownConversations, key = { it.id }) { chat ->
                             val isSelected = viewModel.currentChatId.value == chat.id
                             Box(
                                 modifier = Modifier
@@ -165,6 +234,20 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    IconButton(
+                                        onClick = {
+                                            renameTarget = chat.id to chat.title
+                                            renameText = chat.title
+                                        },
+                                        modifier = Modifier.testTag("nevi_rename_" + chat.id)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Edit,
+                                            contentDescription = "Renomear conversa ${chat.title}",
+                                            tint = neviTextSecondary(),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                     IconButton(onClick = { viewModel.deleteConversation(chat.id) }) {
                                         Icon(
                                             Icons.Outlined.Delete,

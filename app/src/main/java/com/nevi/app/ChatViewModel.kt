@@ -11,6 +11,7 @@ import com.nevi.app.data.ConversationEntity
 import com.nevi.app.data.MessageEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,6 +34,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     val messages = mutableStateListOf<UiMessage>()
     val conversations = mutableStateListOf<ConversationEntity>()
+
+    /** Resultados da busca no histórico (A.3); vazio = sem busca ativa. */
+    val searchResults = mutableStateListOf<ConversationEntity>()
+    var searchQuery = mutableStateOf("")
+        private set
+    private var searchJob: Job? = null
 
     var currentChatId = mutableStateOf<Long?>(null)
         private set
@@ -137,6 +144,30 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** Busca no histórico com debounce; query vazia limpa o resultado. */
+    fun searchConversations(query: String) {
+        searchQuery.value = query
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            searchResults.clear()
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(250)
+            val results = convDao.searchConversations(HistorySearch.likePattern(query))
+            if (searchQuery.value == query) {
+                searchResults.clear()
+                searchResults.addAll(results)
+            }
+        }
+    }
+
+    /** Renomeia uma conversa (A.3); título vazio é ignorado. */
+    fun renameConversation(chatId: Long, rawTitle: String) {
+        val title = HistorySearch.cleanTitle(rawTitle) ?: return
+        viewModelScope.launch { convDao.updateTitle(chatId, title) }
     }
 
     /** Cancela o envio em andamento (botão na UI / troca de conversa). */

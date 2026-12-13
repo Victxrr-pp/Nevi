@@ -26,4 +26,17 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations")
     suspend fun deleteAllConversations()
+
+    /**
+     * Busca no histórico (A.3): título OU conteúdo de qualquer
+     * mensagem, padrão LIKE já escapado por HistorySearch.likePattern.
+     */
+    @Query(
+        "SELECT c.* FROM conversations c " +
+            "LEFT JOIN messages m ON m.conversationId = c.id " +
+            "WHERE c.title LIKE :pattern ESCAPE '\\' " +
+            "OR m.content LIKE :pattern ESCAPE '\\' " +
+            "GROUP BY c.id ORDER BY c.timestamp DESC, c.id DESC"
+    )
+    suspend fun searchConversations(pattern: String): List<ConversationEntity>
 }
