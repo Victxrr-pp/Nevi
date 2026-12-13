@@ -300,7 +300,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     val providerKey = keys[provider]?.trim()
                     if (providerKey.isNullOrBlank()) continue
                     val model = ProviderManager.getSelectedModel(context, provider)
-                    val request = ChatContext.buildRequest(snapshot, provider, model)
+                    val request = ChatContext.buildRequest(
+                        snapshot, provider, model, PersonalityManager.get(context)
+                    )
                     streamingText.value = null
                     streamingProvider.value = provider
                     try {

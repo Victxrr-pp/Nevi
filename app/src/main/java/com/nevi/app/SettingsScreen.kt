@@ -148,6 +148,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
     var modelsMessage by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(ProviderManager.getFallbackSettings(context)) }
+    var personality by remember { mutableStateOf(PersonalityManager.get(context)) }
 
     fun refreshConfigured() {
         scope.launch { configured = KeyManager.getConfiguredProviders(context) }
@@ -625,6 +626,84 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
                         ) { Text("↓") }
                     }
                 }
+            }
+        }
+
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Personalidade configurável (A.4): humor + idioma de resposta.
+        NeviCard {
+            Text("Personalidade", color = neviTextPrimary(), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Intensidade do humor e idioma das respostas. Vale para as próximas mensagens, em qualquer provedor.",
+                color = neviTextSecondary(), fontSize = 14.sp, lineHeight = 20.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("Humor", color = neviTextPrimary(), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            HumorIntensity.values().toList().chunked(2).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { humor ->
+                        val selected = personality.humor == humor
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(if (selected) neviAccent().copy(alpha = 0.18f) else neviBackground())
+                                .border(1.dp, if (selected) neviAccent() else neviBorder(), RoundedCornerShape(24.dp))
+                                .testTag("nevi_humor_" + humor.id)
+                                .clickable {
+                                    personality = personality.copy(humor = humor)
+                                    PersonalityManager.set(context, personality)
+                                }
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                humor.label,
+                                color = if (selected) neviAccent() else neviTextPrimary(),
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            Text("Idioma de resposta", color = neviTextPrimary(), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            ResponseLanguage.values().toList().chunked(2).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { language ->
+                        val selected = personality.language == language
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(if (selected) neviAccent().copy(alpha = 0.18f) else neviBackground())
+                                .border(1.dp, if (selected) neviAccent() else neviBorder(), RoundedCornerShape(24.dp))
+                                .testTag("nevi_language_" + language.id)
+                                .clickable {
+                                    personality = personality.copy(language = language)
+                                    PersonalityManager.set(context, personality)
+                                }
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                language.label,
+                                color = if (selected) neviAccent() else neviTextPrimary(),
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
 

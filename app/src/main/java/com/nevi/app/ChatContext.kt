@@ -18,8 +18,12 @@ object ChatContext {
     fun buildContext(history: List<Message>): List<Message> =
         buildContext(history, inputTokenBudget = Int.MAX_VALUE)
 
-    fun buildContext(history: List<Message>, inputTokenBudget: Int): List<Message> {
-        val system = Message("system", NeviConfig.SYSTEM_PROMPT)
+    fun buildContext(
+        history: List<Message>,
+        inputTokenBudget: Int,
+        personality: PersonalitySettings = PersonalitySettings()
+    ): List<Message> {
+        val system = Message("system", PersonalityPrompt.systemPrompt(personality))
         val withoutGreeting = history.filterIndexed { index, msg ->
             !(index == 0 && msg.role == "assistant" && msg.content == NeviConfig.GREETING_TEXT)
         }
@@ -42,11 +46,16 @@ object ChatContext {
 
     /** Requisição com as particularidades do provedor (P12):
      *  campo de teto correto e reasoning_effort quando confirmado. */
-    fun buildRequest(history: List<Message>, provider: ProviderId, model: String): ChatRequest {
+    fun buildRequest(
+        history: List<Message>,
+        provider: ProviderId,
+        model: String,
+        personality: PersonalitySettings = PersonalitySettings()
+    ): ChatRequest {
         val useCompletion = provider.maxTokensField == "max_completion_tokens"
         return ChatRequest(
             model = model,
-            messages = buildContext(history, provider.inputTokenBudget),
+            messages = buildContext(history, provider.inputTokenBudget, personality),
             max_tokens = if (useCompletion) null else NeviConfig.MAX_TOKENS,
             max_completion_tokens = if (useCompletion) NeviConfig.MAX_TOKENS else null,
             reasoning_effort = provider.reasoningEffort,
