@@ -33,7 +33,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +56,14 @@ import kotlinx.coroutines.launch
 fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     var inputText by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
+    var copiedId by remember { mutableStateOf<Long?>(null) }
+    val clipboard = LocalClipboardManager.current
+    LaunchedEffect(copiedId) {
+        if (copiedId != null) {
+            delay(2000)
+            copiedId = null
+        }
+    }
 
     val messages = viewModel.messages
     val conversations = viewModel.conversations
@@ -329,12 +345,29 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                         .padding(horizontal = 18.dp, vertical = 14.dp)
                                 ) {
                                     Column {
-                                        Text(
+                                        MarkdownText(
                                             text = msg.content,
-                                            color = if (isUser) NeviDarkBackground else neviTextPrimary(),
-                                            fontSize = 16.sp,
-                                            lineHeight = 22.sp
+                                            color = if (isUser) NeviDarkBackground else neviTextPrimary()
                                         )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    clipboard.setText(AnnotatedString(msg.content))
+                                                    copiedId = msg.id
+                                                },
+                                                modifier = Modifier.testTag("nevi_copy_" + msg.id),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    if (copiedId == msg.id) "Copiado" else "Copiar",
+                                                    color = if (isUser) NeviDarkBackground else neviTextSecondary(),
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                        }
                                         if (msg.incomplete) {
                                             Text(
                                                 text = "Resposta interrompida (parcial)",
@@ -372,12 +405,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                         .testTag("nevi_streaming_bubble")
                                 ) {
                                     Column {
-                                        Text(
-                                            text = streaming,
-                                            color = neviTextPrimary(),
-                                            fontSize = 16.sp,
-                                            lineHeight = 22.sp
-                                        )
+                                        MarkdownText(text = streaming, color = neviTextPrimary())
                                         val who = viewModel.streamingProvider.value
                                         if (who != null) {
                                             Text(
@@ -540,3 +568,89 @@ fun TypingIndicator() {
         }
     }
 }
+
+/** Renderização do markdown básico (A.2) nas bolhas e no streaming. */
+@Composable
+fun MarkdownText(text: String, color: Color) {
+    val blocks = remember(text) { MarkdownParser.parse(text) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlock.Heading -> Text(
+                    text = markdownAnnotated(block.spans, color),
+                    color = color,
+                    fontSize = when (block.level) { 1 -> 20.sp; 2 -> 18.sp; else -> 16.sp },
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                is MarkdownBlock.Paragraph -> Text(
+                    text = markdownAnnotated(block.spans, color),
+                    color = color, fontSize = 16.sp, lineHeight = 22.sp
+                )
+                is MarkdownBlock.Bullet -> Row {
+                    Text(
+                        text = if (block.ordered) "${block.number}. " else "• ",
+                        color = color, fontSize = 16.sp, lineHeight = 22.sp
+                    )
+                    Text(
+                        text = markdownAnnotated(block.spans, color),
+                        color = color, fontSize = 16.sp, lineHeight = 22.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                is MarkdownBlock.Quote -> Row {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(22.dp)
+                            .background(NeviCyan)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = markdownAnnotated(block.spans, color),
+                        color = color, fontSize = 16.sp, lineHeight = 22.sp,
+                        fontStyle = FontStyle.Italic,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                is MarkdownBlock.CodeBlock -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(neviSurface().copy(alpha = 0.85f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = block.code,
+                        color = color,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                MarkdownBlock.Divider -> Divider(color = neviBorder(), thickness = 1.dp)
+            }
+        }
+    }
+}
+
+private fun markdownAnnotated(spans: List<MarkdownSpan>, baseColor: Color): AnnotatedString =
+    buildAnnotatedString {
+        spans.forEach { span ->
+            withStyle(
+                SpanStyle(
+                    color = if (span.link) NeviCyan else baseColor,
+                    fontWeight = if (span.bold) FontWeight.Bold else null,
+                    fontStyle = if (span.italic) FontStyle.Italic else null,
+                    fontFamily = if (span.code) FontFamily.Monospace else null,
+                    textDecoration = when {
+                        span.strikethrough -> TextDecoration.LineThrough
+                        span.link -> TextDecoration.Underline
+                        else -> null
+                    }
+                )
+            ) {
+                append(span.text)
+            }
+        }
+    }
