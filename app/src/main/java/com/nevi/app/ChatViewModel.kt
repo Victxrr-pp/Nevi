@@ -66,6 +66,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var streamingProvider = mutableStateOf<ProviderId?>(null)
         private set
 
+    /**
+     * Status dinâmico: true só logo após uma resposta concluída com
+     * sucesso (nunca em erro/cancelamento); a UI exibe "Prontinho!"
+     * por instantes e limpa via [clearJustCompleted].
+     */
+    var justCompleted = mutableStateOf(false)
+        private set
+
+    fun clearJustCompleted() { justCompleted.value = false }
+
     fun dismissError() { errorState.value = null }
     fun dismissFallbackNotice() { fallbackNotice.value = null }
 
@@ -221,6 +231,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         sendJob = viewModelScope.launch {
             sendMutex.withLock {
                 isLoading.value = true
+                justCompleted.value = false
                 try {
                     sendMessageLocked(chatId, userText, context)
                 } catch (e: CancellationException) {
@@ -407,6 +418,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             )
             streamingText.value = null
             streamingProvider.value = null
+            justCompleted.value = true
             if (usedProvider != selectedProvider) {
                 fallbackNotice.value =
                     "A ${selectedProvider.displayName} falhou e quem respondeu foi a " +

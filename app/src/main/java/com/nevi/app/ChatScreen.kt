@@ -286,12 +286,19 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 // Mascote real: a imagem de referência da Nevi, com pulsação e brilho.
                 NeviMascot()
 
-                // O que a Nevi está pensando em fazer, embaixo da esfera
-                val thinkingText = when {
-                    isLoading -> "Nevi está pensando..."
-                    inputText.isNotBlank() -> "Nevi está lendo sua mensagem..."
-                    messages.isEmpty() -> "Nevi está pronta para conversar"
-                    else -> "Nevi está esperando você"
+                // Status dinâmico: reflete o estado real do ViewModel
+                // (isLoading/streamingText/justCompleted), sem frases
+                // aleatórias. Ver NeviStatus.kt.
+                val status = neviStatus(
+                    isLoading = isLoading,
+                    streamingText = viewModel.streamingText.value,
+                    justCompleted = viewModel.justCompleted.value
+                )
+                LaunchedEffect(viewModel.justCompleted.value) {
+                    if (viewModel.justCompleted.value) {
+                        delay(2500)
+                        viewModel.clearJustCompleted()
+                    }
                 }
                 // Cartão de status igual ao do Muse: mostra o que a Nevi está fazendo
                 Row(
@@ -305,11 +312,21 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 ) {
                     Text(text = "✨", fontSize = 14.sp)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = thinkingText,
-                        color = neviTextSecondary(),
-                        fontSize = 14.sp
-                    )
+                    AnimatedContent(
+                        targetState = status,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(300)) togetherWith
+                                fadeOut(animationSpec = tween(300))
+                        },
+                        label = "nevi_status"
+                    ) { current ->
+                        Text(
+                            text = current.message,
+                            color = neviTextSecondary(),
+                            fontSize = 14.sp,
+                            modifier = Modifier.testTag("nevi_status_text")
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
