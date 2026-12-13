@@ -421,9 +421,49 @@ abstract class DemoBase {
      * registrou e reclicar e idempotente. Assert final identico,
      * agora com dump de hierarquia em falha.
      */
+    /**
+     * Le o feedback do cartao do provedor pela tag estavel
+     * nevi_provider_message, com texto EXATO e sincronizacao de
+     * idle entre leituras. Run #18 (provedores, isolado e suite2):
+     * o clique em "Usar este provedor" REGISTROU (provedorPersistido
+     * =META, botao desabilitado, "Ativo agora: Meta..." na
+     * hierarquia e a mensagem "agora e o provedor ativo" visivel
+     * nos pixels do screenshot de falha), mas a busca
+     * By.textContains na arvore de acessibilidade nunca viu a
+     * mensagem — a hierarquia capturada segundos antes do
+     * screenshot ainda mostrava o feedback anterior ("Modelo ...
+     * salvo"), ou seja, a arvore estava atrasada em relacao a tela
+     * renderizada apos o cenario longo (listagem + 6 trocas de
+     * provedor). Nao era bug de persistencia/selecao. Ler pela tag
+     * com waitForIdle entre polls forca a arvore a assentar e o
+     * texto exato e mais forte que o contains anterior.
+     */
+    protected fun waitProviderMessage(expected: String, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var observed: String? = null
+        while (System.currentTimeMillis() < deadline) {
+            device.waitForIdle(600)
+            val text = try {
+                findByTag("nevi_provider_message")?.text
+            } catch (e: Exception) {
+                log("waitProviderMessage: leitura falhou: ${e.message}")
+                null
+            }
+            if (text != observed) {
+                observed = text
+                log("providerMessage observado=$observed esperado=$expected")
+            }
+            if (text == expected) return true
+            Thread.sleep(350)
+        }
+        return false
+    }
+
     protected fun usarProvedor(displayName: String, provider: ProviderId) {
         clickTag("nevi_use_provider", text = "Usar este provedor")
-        var ativa = waitText("$displayName agora é o provedor ativo", 6_000)
+        var ativa = waitProviderMessage(
+            "$displayName agora é o provedor ativo.", 8_000
+        )
         if (!ativa) {
             val botaoHabilitado = try {
                 findByTag("nevi_use_provider")?.isEnabled
@@ -431,18 +471,37 @@ abstract class DemoBase {
                 log("usarProvedor: leitura do botao falhou: ${e.message}")
                 null
             }
+            val persistido = ProviderManager.getSelectedProvider(context)
             log(
                 "$displayName nao confirmou ativo no 1o clique; " +
                     "botaoHabilitado=$botaoHabilitado " +
-                    "provedorPersistido=${ProviderManager.getSelectedProvider(context)}"
+                    "provedorPersistido=$persistido"
             )
-            if (botaoHabilitado == true) {
+            // So reclicar se o clique comprovadamente nao registrou
+            // (botao ainda habilitado E nada persistido). Se ja
+            // persistiu, o que falta e a arvore assentar — reclicar
+            // num botao desabilitado nao prova nada.
+            if (botaoHabilitado == true && persistido != provider) {
                 clickTag("nevi_use_provider", text = "Usar este provedor")
             }
-            ativa = waitText("$displayName agora é o provedor ativo", 10_000)
+            ativa = waitProviderMessage(
+                "$displayName agora é o provedor ativo.", 12_000
+            )
         }
         log("$displayName virou provedor ativo=$ativa")
         if (!ativa) failWithDump("$displayName nao virou provedor ativo")
+        // Confirmacoes adicionais de estado estavel (alem da
+        // mensagem): rotulo "Ativo agora" e persistencia.
+        val rotuloAtivo = try {
+            findByTag("nevi_active_provider")?.text
+        } catch (e: Exception) {
+            null
+        }
+        log("rotulo ativo apos usarProvedor=$rotuloAtivo")
+        assertTrue(
+            "rotulo Ativo agora nao confirma $displayName: $rotuloAtivo",
+            rotuloAtivo?.startsWith("Ativo agora: $displayName") == true
+        )
         assertEquals(provider, ProviderManager.getSelectedProvider(context))
     }
 
@@ -567,7 +626,10 @@ abstract class DemoBase {
             text = "openai/gpt-oss-120b"
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
-        assertTrue("modelo Groq nao salvou", waitText("Modelo de Groq salvo", 10_000))
+        assertTrue(
+            "modelo Groq nao salvou",
+            waitProviderMessage("Modelo de Groq salvo: openai/gpt-oss-120b", 12_000)
+        )
         assertEquals(
             "openai/gpt-oss-120b",
             ProviderManager.getSelectedModel(context, ProviderId.GROQ)
@@ -591,7 +653,15 @@ abstract class DemoBase {
             text = "muse-spark-1.2"
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
-        waitText("Modelo de Meta Model API salvo", 10_000)
+        // Run #18: este retorno era ignorado. Confirmar o salvamento
+        // ANTES de usar o provedor garante que o feedback de slot
+        // unico nao sera sobrescrito fora de ordem.
+        assertTrue(
+            "modelo Meta nao salvou",
+            waitProviderMessage(
+                "Modelo de Meta Model API salvo: muse-spark-1.2", 12_000
+            )
+        )
         usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
@@ -699,7 +769,15 @@ abstract class DemoBase {
             text = "muse-spark-1.2"
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
-        waitText("Modelo de Meta Model API salvo", 10_000)
+        // Run #18: este retorno era ignorado. Confirmar o salvamento
+        // ANTES de usar o provedor garante que o feedback de slot
+        // unico nao sera sobrescrito fora de ordem.
+        assertTrue(
+            "modelo Meta nao salvou",
+            waitProviderMessage(
+                "Modelo de Meta Model API salvo: muse-spark-1.2", 12_000
+            )
+        )
         usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
@@ -841,7 +919,10 @@ class DemoNeviInstrumentedTest : DemoBase() {
             text = "openai/gpt-oss-120b"
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
-        assertTrue("modelo Groq nao salvou", waitText("Modelo de Groq salvo", 10_000))
+        assertTrue(
+            "modelo Groq nao salvou",
+            waitProviderMessage("Modelo de Groq salvo: openai/gpt-oss-120b", 12_000)
+        )
         assertEquals(
             "openai/gpt-oss-120b",
             ProviderManager.getSelectedModel(context, ProviderId.GROQ)
@@ -863,7 +944,15 @@ class DemoNeviInstrumentedTest : DemoBase() {
             text = "muse-spark-1.2"
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
-        waitText("Modelo de Meta Model API salvo", 10_000)
+        // Run #18: este retorno era ignorado. Confirmar o salvamento
+        // ANTES de usar o provedor garante que o feedback de slot
+        // unico nao sera sobrescrito fora de ordem.
+        assertTrue(
+            "modelo Meta nao salvou",
+            waitProviderMessage(
+                "Modelo de Meta Model API salvo: muse-spark-1.2", 12_000
+            )
+        )
         usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",

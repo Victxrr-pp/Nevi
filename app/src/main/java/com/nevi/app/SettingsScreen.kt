@@ -325,7 +325,16 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             }
             if (providerMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(providerMessage!!, color = NeviNeonGreen, fontSize = 14.sp)
+                Text(
+                    providerMessage!!, color = NeviNeonGreen, fontSize = 14.sp,
+                    // Tag estavel p/ automacao/acessibilidade: o
+                    // feedback e um slot unico sobrescrito a cada
+                    // acao (salvar modelo -> usar provedor); ler o
+                    // texto exato pela tag evita busca generica na
+                    // arvore (run #18: mensagem visivel nos pixels,
+                    // arvore de acessibilidade atrasada).
+                    modifier = Modifier.testTag("nevi_provider_message")
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
             if (editingProvider.supportsModelListing) {
