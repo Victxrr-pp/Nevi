@@ -32,6 +32,8 @@ on:
       - "gradle/libs.versions.toml"
       - "app/src/main/java/com/nevi/app/ChatViewModel.kt"
       - "app/src/main/java/com/nevi/app/Streaming.kt"
+      - "app/src/debug/AndroidManifest.xml"
+      - "app/src/debug/res/xml/network_security_config_debug.xml"
       - ".github/workflows/demo-emulator.yml"
       - ".github/scripts/demo-emulador.sh"
 
