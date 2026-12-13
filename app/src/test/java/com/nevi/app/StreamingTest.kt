@@ -109,7 +109,7 @@ class StreamingTest {
         assertEquals(listOf("Olá", "!"), tokens)
         assertEquals("Olá!", full)
         val recorded = server.takeRequest()
-        assertEquals("Bearer <redacted>", recorded.getHeader("Authorization"))
+        assertEquals("Bearer gsk_teste", recorded.getHeader("Authorization"))
         assertTrue(recorded.body.readUtf8().contains("\"stream\":true"))
     }
 

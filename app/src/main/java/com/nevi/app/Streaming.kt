@@ -24,6 +24,11 @@ sealed class StreamEvent {
 class SseParser {
     private val buffer = StringBuilder()
     private val dataLines = mutableListOf<String>()
+    // Resposta inteira sem SSE (provedor ignorou stream:true): linhas
+    // JSON fora do formato `data:` são acumuladas e interpretadas no
+    // finish() — sem isso, o JSON pendente era descartado como linha
+    // desconhecida e a resposta inteira virava stream incompleto.
+    private val plainJson = StringBuilder()
     var sawDone: Boolean = false
         private set
 
@@ -51,6 +56,11 @@ class SseParser {
             events += consumeLine(line)
         }
         events += dispatch()
+        if (plainJson.isNotBlank()) {
+            val payload = plainJson.toString().trim()
+            plainJson.setLength(0)
+            events += parsePayload(payload)
+        }
         return events
     }
 
@@ -59,6 +69,12 @@ class SseParser {
         line.startsWith(":") -> emptyList() // comentário/keepalive SSE
         line.startsWith("data:") -> {
             dataLines.add(line.removePrefix("data:").removePrefix(" "))
+            emptyList()
+        }
+        // Linha JSON fora do SSE (resposta inteira) ou continuação de
+        // um JSON já iniciado (pretty-print): acumula para o finish().
+        plainJson.isNotEmpty() || line.trimStart().startsWith("{") -> {
+            plainJson.append(line).append("\n")
             emptyList()
         }
         else -> emptyList() // event:/id:/retry: não usados aqui
