@@ -22,5 +22,7 @@ data class MessageEntity(
     val conversationId: Long, // Liga a mensagem ao chat
     val role: String,
     val content: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    /** true = resposta parcial de stream interrompido/cancelado (A.1). */
+    val incomplete: Boolean = false
 )

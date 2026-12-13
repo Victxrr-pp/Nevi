@@ -15,12 +15,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import retrofit2.HttpException
 import java.io.IOException
 
 /** Mensagem da UI, com id estável do banco (usado como key no LazyColumn). */
-data class UiMessage(val id: Long, val role: String, val content: String)
+data class UiMessage(val id: Long, val role: String, val content: String, val incomplete: Boolean = false)
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -43,6 +46,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Aviso quando outro provedor respondeu via fallback consentido (P2). */
     var fallbackNotice = mutableStateOf<String?>(null)
+        private set
+
+    /** Texto parcial do streaming em andamento (bolha cresce token a
+     *  token); null quando não há stream. Persistência: completa ao
+     *  concluir; parcial marcada incomplete=true em erro/cancelamento
+     *  depois do 1º token; nada salvo em erro antes do 1º token. */
+    var streamingText = mutableStateOf<String?>(null)
+        private set
+
+    /** Quem está respondendo agora (identificação preservada no stream). */
+    var streamingProvider = mutableStateOf<ProviderId?>(null)
         private set
 
     fun dismissError() { errorState.value = null }
@@ -101,6 +115,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectChat(chatId: Long) {
         if (currentChatId.value == chatId && messagesJob?.isActive == true) return
+        if (currentChatId.value != null && currentChatId.value != chatId) cancelSending()
         currentChatId.value = chatId
         errorState.value = null
         messagesJob?.cancel()
@@ -108,7 +123,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             msgDao.getMessagesForConversation(chatId).collectLatest { entities ->
                 if (currentChatId.value != chatId) return@collectLatest
                 messages.clear()
-                messages.addAll(entities.map { UiMessage(it.id, it.role, it.content) })
+                messages.addAll(entities.map { UiMessage(it.id, it.role, it.content, it.incomplete) })
                 if (entities.isEmpty() && convDao.countConversation(chatId) > 0) {
                     // Conversa legada sem mensagens: saudação 1x, persistida.
                     // A checagem de existência evita violar a FK (P9).
@@ -224,54 +239,141 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         var lastError: ProviderError? = null
         var reply: String? = null
         var usedProvider: ProviderId = attempts.first()
+        // Parcial de stream interrompido (depois do 1º token): salvo
+        // marcado incomplete, sem fallback e sem trocar de provedor.
+        var partialReply: String? = null
+        var partialProvider: ProviderId? = null
+        var partialSaved = false
 
-        val finished = withTimeoutOrNull(NeviConfig.SEND_DEADLINE_SECONDS * 1000L) {
-            for (provider in attempts) {
-                val providerKey = keys[provider]?.trim()
-                if (providerKey.isNullOrBlank()) continue
-                val model = ProviderManager.getSelectedModel(context, provider)
-                val request = ChatContext.buildRequest(snapshot, provider, model)
-                try {
-                    val response = ProviderClient.chat(provider, providerKey, request)
-                    val content = ChatContext.extractReply(response)
-                    if (content == null) {
-                        // P8: resposta vazia/nula é falha do provedor.
-                        lastError = ProviderError.emptyResponse(provider)
-                        continue
-                    }
-                    reply = content
-                    usedProvider = provider
-                    break
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: HttpException) {
-                    val errorBody = try {
-                        e.response()?.errorBody()?.string()
-                    } catch (_: Exception) { null }
-                    lastError = ProviderError.fromHttpCode(
-                        provider, e.code(),
-                        e.response()?.headers()?.get("Retry-After"), errorBody
+        suspend fun savePartialIfAny() {
+            val partial = partialReply?.takeIf { it.isNotBlank() } ?: return
+            if (partialSaved) return
+            partialSaved = true
+            withContext(NonCancellable) {
+                if (convDao.countConversation(chatId) > 0) {
+                    msgDao.insertMessage(
+                        MessageEntity(
+                            conversationId = chatId,
+                            role = "assistant",
+                            content = partial.trim(),
+                            incomplete = true
+                        )
                     )
-                    if (lastError?.allowsFallback != true) break
-                } catch (e: IOException) {
-                    lastError = ProviderError.network(provider, e.message)
-                } catch (e: Exception) {
-                    lastError = ProviderError.unknown(provider, e.message)
-                    break
                 }
             }
-            true
         }
-        if (finished == null && reply == null) {
-            lastError = ProviderError.network(
-                attempts.first(), "prazo total de envio excedido"
-            )
+
+        try {
+            withTimeout(NeviConfig.SEND_DEADLINE_SECONDS * 1000L) {
+                for (provider in attempts) {
+                    val providerKey = keys[provider]?.trim()
+                    if (providerKey.isNullOrBlank()) continue
+                    val model = ProviderManager.getSelectedModel(context, provider)
+                    val request = ChatContext.buildRequest(snapshot, provider, model)
+                    streamingText.value = null
+                    streamingProvider.value = provider
+                    try {
+                        val content: String? = if (provider.supportsStreaming) {
+                            val streamed = ProviderClient.chatStream(
+                                provider, providerKey, request
+                            ) { token ->
+                                streamingText.value = (streamingText.value ?: "") + token
+                            }
+                            streamed.trim().takeIf { it.isNotBlank() }
+                        } else {
+                            // Sem streaming confirmado: resposta inteira, como antes.
+                            ChatContext.extractReply(
+                                ProviderClient.chat(provider, providerKey, request)
+                            )
+                        }
+                        if (content == null) {
+                            // P8: resposta vazia/nula é falha do provedor.
+                            lastError = ProviderError.emptyResponse(provider)
+                            continue
+                        }
+                        reply = content
+                        usedProvider = provider
+                        break
+                    } catch (e: CancellationException) {
+                        // Cancelamento/prazo: preserva o parcial já recebido.
+                        val partial = streamingText.value
+                        if (!partial.isNullOrBlank()) {
+                            partialReply = partial
+                            partialProvider = provider
+                        }
+                        throw e
+                    } catch (e: StreamHttpException) {
+                        // Erro antes do 1º token: banner, nada salvo,
+                        // fallback só com consentimento (attempts já filtra).
+                        lastError = ProviderError.fromHttpCode(
+                            provider, e.code, e.retryAfter, e.body
+                        )
+                        if (lastError?.allowsFallback != true) break
+                    } catch (e: StreamFailedException) {
+                        val partial = streamingText.value
+                        if (!partial.isNullOrBlank()) {
+                            partialReply = partial
+                            partialProvider = provider
+                            lastError = ProviderError.interrupted(provider, e.message)
+                            break // sem trocar de provedor no meio do stream
+                        }
+                        lastError = ProviderError.network(provider, e.message)
+                    } catch (e: HttpException) {
+                        val errorBody = try {
+                            e.response()?.errorBody()?.string()
+                        } catch (_: Exception) { null }
+                        lastError = ProviderError.fromHttpCode(
+                            provider, e.code(),
+                            e.response()?.headers()?.get("Retry-After"), errorBody
+                        )
+                        if (lastError?.allowsFallback != true) break
+                    } catch (e: IOException) {
+                        val partial = streamingText.value
+                        if (!partial.isNullOrBlank()) {
+                            partialReply = partial
+                            partialProvider = provider
+                            lastError = ProviderError.interrupted(provider, e.message)
+                            break
+                        }
+                        lastError = ProviderError.network(provider, e.message)
+                    } catch (e: Exception) {
+                        val partial = streamingText.value
+                        if (!partial.isNullOrBlank()) {
+                            partialReply = partial
+                            partialProvider = provider
+                            lastError = ProviderError.interrupted(provider, e.message)
+                            break
+                        }
+                        lastError = ProviderError.unknown(provider, e.message)
+                        break
+                    }
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            if (partialReply.isNullOrBlank() && reply == null) {
+                lastError = ProviderError.network(
+                    attempts.first(), "prazo total de envio excedido"
+                )
+            } else if (reply == null) {
+                lastError = ProviderError.interrupted(
+                    partialProvider ?: attempts.first(), "prazo total de envio excedido"
+                )
+            }
+        } catch (e: CancellationException) {
+            // Cancelamento do usuário: salva o parcial marcado e propaga
+            // (sem banner de erro, como antes).
+            savePartialIfAny()
+            streamingText.value = null
+            streamingProvider.value = null
+            throw e
         }
 
         if (reply != null) {
             msgDao.insertMessage(
                 MessageEntity(conversationId = chatId, role = "assistant", content = reply)
             )
+            streamingText.value = null
+            streamingProvider.value = null
             if (usedProvider != selectedProvider) {
                 fallbackNotice.value =
                     "A ${selectedProvider.displayName} falhou e quem respondeu foi a " +
@@ -284,7 +386,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     generateChatTitle(chatId, userText, titleKey, usedProvider)
                 }
             }
+        } else if (!partialReply.isNullOrBlank()) {
+            savePartialIfAny()
+            streamingText.value = null
+            streamingProvider.value = null
+            val who = partialProvider
+            if (who != null && who != selectedProvider) {
+                fallbackNotice.value =
+                    "A ${selectedProvider.displayName} falhou e quem estava respondendo era a " +
+                    "${who.displayName} (fallback autorizado por você)."
+            }
+            errorState.value = lastError
+                ?: ProviderError.interrupted(who ?: selectedProvider, null)
         } else {
+            streamingText.value = null
+            streamingProvider.value = null
             errorState.value = lastError ?: ProviderError.emptyResponse(selectedProvider)
         }
     }

@@ -125,6 +125,16 @@ data class ProviderError(
             userMessage = "A ${provider.displayName} respondeu vazio (pode ser o teto de tokens gasto no raciocínio). Tenta de novo."
         )
 
+        /** Stream interrompido depois do 1º token: o parcial é salvo
+         *  marcado como incompleto, nunca fingido como completo. */
+        fun interrupted(provider: ProviderId, detail: String?) = ProviderError(
+            kind = ProviderErrorKind.NETWORK,
+            provider = provider,
+            userMessage = "A resposta da ${provider.displayName} foi interrompida no meio. " +
+                "O trecho recebido foi salvo como parcial.",
+            technicalDetail = detail?.take(200)
+        )
+
         fun unknown(provider: ProviderId?, detail: String?) = ProviderError(
             kind = ProviderErrorKind.UNKNOWN,
             provider = provider,

@@ -92,3 +92,16 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * Migração 3 -> 4 (Etapa A.1): coluna `incomplete` em `messages` para
+ * marcar resposta parcial de stream interrompido/cancelado. Linhas
+ * existentes são completas (DEFAULT 0); nenhuma linha é apagada.
+ */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `messages` ADD COLUMN `incomplete` INTEGER NOT NULL DEFAULT 0"
+        )
+    }
+}

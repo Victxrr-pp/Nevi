@@ -60,10 +60,10 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     val listState = rememberLazyListState()
 
     // Rolagem automática para a última mensagem (estabilização P0).
-    LaunchedEffect(messages.size, isLoading) {
+    LaunchedEffect(messages.size, isLoading, viewModel.streamingText.value?.length?.div(40)) {
         if (messages.isNotEmpty()) {
             try {
-                listState.animateScrollToItem(messages.size - 1)
+                listState.animateScrollToItem(if (viewModel.streamingText.value.isNullOrEmpty()) messages.size - 1 else messages.size)
             } catch (_: Exception) {
                 // Lista ainda a compor; a próxima emissão rola de novo.
             }
@@ -328,19 +328,73 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                         )
                                         .padding(horizontal = 18.dp, vertical = 14.dp)
                                 ) {
-                                    Text(
-                                        text = msg.content,
-                                        color = if (isUser) NeviDarkBackground else neviTextPrimary(),
-                                        fontSize = 16.sp,
-                                        lineHeight = 22.sp
-                                    )
+                                    Column {
+                                        Text(
+                                            text = msg.content,
+                                            color = if (isUser) NeviDarkBackground else neviTextPrimary(),
+                                            fontSize = 16.sp,
+                                            lineHeight = 22.sp
+                                        )
+                                        if (msg.incomplete) {
+                                            Text(
+                                                text = "Resposta interrompida (parcial)",
+                                                color = Color(0xFFFFC46B),
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(top = 6.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // INDICADOR DE DIGITANDO: só 3 pontinhos, sem esfera
-                    if (isLoading) {
+                    // STREAMING (A.1): bolha cresce token a token, com o
+                    // provedor que está respondendo identificado.
+                    val streaming = viewModel.streamingText.value
+                    if (!streaming.isNullOrEmpty()) {
+                        item(key = "nevi_streaming") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                val bubbleShape = RoundedCornerShape(
+                                    topStart = 20.dp, topEnd = 20.dp,
+                                    bottomStart = 4.dp, bottomEnd = 20.dp
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .clip(bubbleShape)
+                                        .background(neviGlass())
+                                        .border(1.dp, neviBorder().copy(alpha = 0.6f), bubbleShape)
+                                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                                        .testTag("nevi_streaming_bubble")
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = streaming,
+                                            color = neviTextPrimary(),
+                                            fontSize = 16.sp,
+                                            lineHeight = 22.sp
+                                        )
+                                        val who = viewModel.streamingProvider.value
+                                        if (who != null) {
+                                            Text(
+                                                text = "Respondendo via ${who.displayName}…",
+                                                color = neviTextSecondary(),
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(top = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // INDICADOR DE DIGITANDO: só antes do 1º token
+                    if (isLoading && streaming.isNullOrEmpty()) {
                         item {
                             TypingIndicator()
                         }
