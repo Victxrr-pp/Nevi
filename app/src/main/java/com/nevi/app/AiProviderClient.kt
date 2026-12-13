@@ -4,8 +4,8 @@ import android.content.Context
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,6 +16,8 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Cliente multi-provedores. Um cliente OpenAI-compatível serve os 6
@@ -177,12 +179,17 @@ object ProviderClient {
     /**
      * Streaming SSE (Etapa A.1): envia stream:true e entrega cada token
      * em [onToken] assim que chega. Cancelar a coroutine cancela a
-     * chamada OkHttp de verdade: o handler registrado com
-     * invokeOnCompletion(onCancelling = true) dispara no início do
-     * cancelamento do Job e chama call.cancel(), encerrando a
-     * requisição HTTP/SSE — não é só a UI parando de exibir tokens.
-     * (invokeOnCancellation não existe em Job; é método de
-     * CancellableContinuation — foi o erro de compilação do CI.)
+     * chamada OkHttp de verdade: a leitura bloqueante roda dentro de
+     * suspendCancellableCoroutine e o invokeOnCancellation (API pública
+     * de CancellableContinuation) é invocado sincronamente no
+     * cancelamento, chamando call.cancel() e interrompendo a leitura
+     * do socket — não é só a UI parando de exibir tokens.
+     * (invokeOnCancellation não existe em Job e
+     * invokeOnCompletion(onCancelling = true) é API interna sem opt-in
+     * — erros de compilação dos Builds #119–#129; o invokeOnCompletion
+     * público, sem onCancelling, só dispararia quando o Job
+     * completasse, o que não acontece com a thread bloqueada em
+     * readUtf8Line().)
      * Erro HTTP antes do stream vira [StreamHttpException]; erro no meio
      * ou EOF sem [DONE] vira [StreamFailedException] — quem chama decide
      * pelo parcial já entregue. Retorna o texto completo acumulado.
@@ -217,61 +224,71 @@ object ProviderClient {
             .build()
         val call = AiClientFactory.getOkHttpClient(baseUrl).newCall(httpRequest)
         return withContext(Dispatchers.IO) {
-            val job = currentCoroutineContext()[kotlinx.coroutines.Job]
-            // onCancelling=true: dispara assim que o cancelamento começa,
-            // sem esperar os filhos terminarem; cause != null só em
-            // cancelamento/falha, nunca em conclusão normal.
-            val cancellation = job?.invokeOnCompletion(onCancelling = true) { cause ->
-                if (cause != null) call.cancel()
-            }
-            try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw StreamHttpException(
-                            response.code,
-                            try { response.body?.string()?.take(500) } catch (_: Exception) { null },
-                            response.header("Retry-After")
-                        )
-                    }
-                    val body = response.body
-                        ?: throw StreamFailedException("resposta sem corpo do provedor")
-                    val parser = SseParser()
-                    val accumulated = StringBuilder()
-                    fun handle(events: List<StreamEvent>) {
-                        for (event in events) {
-                            when (event) {
-                                is StreamEvent.Token -> {
-                                    accumulated.append(event.text)
-                                    onToken(event.text)
+            // A leitura bloqueante (execute/readUtf8Line) roda nesta
+            // thread de IO dentro do bloco; registrar o handler ANTES
+            // dela garante que o cancelamento sempre o encontra.
+            // invokeOnCancellation é invocado sincronamente, na thread
+            // que cancela, e call.cancel() encerra a requisição
+            // HTTP/SSE interrompendo a leitura bloqueada com IOException.
+            suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                try {
+                    val result = call.execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw StreamHttpException(
+                                response.code,
+                                try { response.body?.string()?.take(500) } catch (_: Exception) { null },
+                                response.header("Retry-After")
+                            )
+                        }
+                        val body = response.body
+                            ?: throw StreamFailedException("resposta sem corpo do provedor")
+                        val parser = SseParser()
+                        val accumulated = StringBuilder()
+                        fun handle(events: List<StreamEvent>) {
+                            for (event in events) {
+                                when (event) {
+                                    is StreamEvent.Token -> {
+                                        accumulated.append(event.text)
+                                        // Sem entregar token após o cancelamento:
+                                        // quem chama já está tratando o parcial.
+                                        if (continuation.isActive) onToken(event.text)
+                                    }
+                                    is StreamEvent.Failed ->
+                                        throw StreamFailedException(event.message)
+                                    StreamEvent.Done -> Unit
                                 }
-                                is StreamEvent.Failed ->
-                                    throw StreamFailedException(event.message)
-                                StreamEvent.Done -> Unit
                             }
                         }
+                        val source = body.source()
+                        while (true) {
+                            continuation.ensureActive()
+                            val line = source.readUtf8Line() ?: break
+                            handle(parser.feed(line + "\n"))
+                            if (parser.sawDone) break
+                        }
+                        if (!parser.sawDone) {
+                            handle(parser.finish())
+                        }
+                        if (!parser.sawDone) {
+                            throw StreamFailedException(
+                                "o stream encerrou sem concluir ([DONE] não recebido)"
+                            )
+                        }
+                        accumulated.toString()
                     }
-                    val source = body.source()
-                    while (true) {
-                        ensureActive()
-                        val line = source.readUtf8Line() ?: break
-                        handle(parser.feed(line + "\n"))
-                        if (parser.sawDone) break
-                    }
-                    if (!parser.sawDone) {
-                        handle(parser.finish())
-                    }
-                    if (!parser.sawDone) {
-                        throw StreamFailedException(
-                            "o stream encerrou sem concluir ([DONE] não recebido)"
-                        )
-                    }
-                    accumulated.toString()
+                    // Se já cancelada, resume/resumeWithException são
+                    // ignorados e o cancelamento é o que quem chama vê.
+                    continuation.resume(result)
+                } catch (e: CancellationException) {
+                    // ensureActive após cancelamento: nada a retomar,
+                    // a suspensão já foi cancelada.
+                } catch (e: Exception) {
+                    // Inclui o IOException de call.cancel() interrompendo
+                    // a leitura: se foi cancelamento, esta retomada é
+                    // ignorada; senão, é o erro real do stream.
+                    continuation.resumeWithException(e)
                 }
-            } catch (e: IOException) {
-                if (job?.isCancelled == true) throw CancellationException(e.message)
-                throw e
-            } finally {
-                cancellation?.dispose()
             }
         }
     }
