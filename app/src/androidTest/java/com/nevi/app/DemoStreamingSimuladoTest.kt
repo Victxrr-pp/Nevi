@@ -90,7 +90,7 @@ class DemoStreamingSimuladoTest {
     }
 
     @Test
-    fun streamingSimuladoEntregaTokensIncrementais() = runBlocking {
+    fun streamingSimuladoEntregaTokensIncrementais(): Unit = runBlocking {
         val captured = AtomicReference("")
         val sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Olá\"}}]}\n\n" +
             ": OPENROUTER PROCESSING\n\n" +
@@ -128,7 +128,7 @@ class DemoStreamingSimuladoTest {
     }
 
     @Test
-    fun streamingSimuladoCancelamentoInterrompe() = runBlocking {
+    fun streamingSimuladoCancelamentoInterrompe(): Unit = runBlocking {
         val captured = AtomicReference("")
         val first = "data: {\"choices\":[{\"delta\":{\"content\":\"começo\"}}]}\n\n"
             .toByteArray(Charsets.UTF_8)

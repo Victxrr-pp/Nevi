@@ -89,7 +89,7 @@ class StreamingTest {
     }
 
     @Test
-    fun `chatStream entrega tokens e envia stream true com a chave do provedor`() = runBlocking {
+    fun `chatStream entrega tokens e envia stream true com a chave do provedor`(): Unit = runBlocking {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
@@ -114,7 +114,7 @@ class StreamingTest {
     }
 
     @Test
-    fun `erro HTTP antes do primeiro token vira StreamHttpException`() = runBlocking {
+    fun `erro HTTP antes do primeiro token vira StreamHttpException`(): Unit = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(401)
                 .setBody("{\"error\":{\"message\":\"invalid key\"}}")
@@ -132,7 +132,7 @@ class StreamingTest {
     }
 
     @Test
-    fun `erro no meio preserva tokens ja entregues e falha`() = runBlocking {
+    fun `erro no meio preserva tokens ja entregues e falha`(): Unit = runBlocking {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
@@ -156,7 +156,7 @@ class StreamingTest {
     }
 
     @Test
-    fun `EOF sem DONE e stream incompleto, nao completo`() = runBlocking {
+    fun `EOF sem DONE e stream incompleto, nao completo`(): Unit = runBlocking {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
@@ -177,7 +177,7 @@ class StreamingTest {
     }
 
     @Test
-    fun `cancelar interrompe a requisicao de verdade`() = runBlocking {
+    fun `cancelar interrompe a requisicao de verdade`(): Unit = runBlocking {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
