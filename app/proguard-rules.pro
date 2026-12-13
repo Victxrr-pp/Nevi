@@ -1,4 +1,8 @@
-# Nevi - regras ProGuard/R8 (estabilizacao P0)
+# Nevi - regras ProGuard/R8 (Etapa A.5: release minificado)
+# Modelos Gson (ChatRequest/ChatResponse/streaming) vivem em
+# com.nevi.app e são preservados inteiros abaixo; sem isso o R8
+# renomearia campos JSON (model/messages/stream/delta) e quebraria
+# os provedores silenciosamente.
 # Manter modelos Retrofit/Gson e entidades Room.
 -keepattributes Signature, *Annotation*, Exceptions
 -dontwarn okhttp3.**

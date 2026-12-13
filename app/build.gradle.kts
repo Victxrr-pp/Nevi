@@ -13,18 +13,22 @@ android {
         applicationId = "com.nevi.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            // P16: minify NÃO ativado nesta campanha — o CI atual só
-            // comprova assembleDebug e ativar sem build release
-            // testado arriscaria quebrar Retrofit/Gson/Room/Tink em
-            // produção. Limitação documentada no README.
-            isMinifyEnabled = false
+            // Etapa A.5: minify + shrink de recursos ATIVADOS, com
+            // regras em proguard-rules.pro (Retrofit/Gson/Room/Tink/
+            // DataStore preservados). Assinatura DEBUG/TEMPORÁRIA
+            // declarada: a chave definitiva é decisão do Victor e NÃO
+            // é definida aqui. APK release assim serve para teste,
+            // não é a assinatura final de distribuição.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
