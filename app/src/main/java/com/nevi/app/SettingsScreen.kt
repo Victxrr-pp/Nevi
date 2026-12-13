@@ -632,16 +632,19 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Personalidade configurável (A.4): humor + idioma de resposta.
+        // Personalidade adaptativa: a Nevi lê o contexto sozinha; aqui
+        // só ficam o teto de humor e o idioma de resposta.
         NeviCard {
             Text("Personalidade", color = neviTextPrimary(), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Intensidade do humor e idioma das respostas. Vale para as próximas mensagens, em qualquer provedor.",
+                "A Nevi adapta automaticamente o comportamento ao contexto da conversa. " +
+                    "Aqui você só define a intensidade máxima do humor e o idioma das respostas. " +
+                    "Vale para as próximas mensagens, em qualquer provedor.",
                 color = neviTextSecondary(), fontSize = 14.sp, lineHeight = 20.sp
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Humor", color = neviTextPrimary(), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Intensidade máxima do humor", color = neviTextPrimary(), fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             HumorIntensity.values().toList().chunked(2).forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

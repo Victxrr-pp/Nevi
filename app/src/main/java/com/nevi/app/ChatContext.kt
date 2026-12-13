@@ -25,7 +25,9 @@ object ChatContext {
     ): List<Message> {
         val system = Message("system", PersonalityPrompt.systemPrompt(personality))
         val withoutGreeting = history.filterIndexed { index, msg ->
-            !(index == 0 && msg.role == "assistant" && msg.content == NeviConfig.GREETING_TEXT)
+            !(index == 0 && msg.role == "assistant" &&
+                (msg.content == NeviConfig.GREETING_TEXT ||
+                    msg.content == NeviConfig.LEGACY_GREETING_TEXT))
         }
         val window = withoutGreeting
             .filter { it.role == "user" || it.role == "assistant" }

@@ -20,6 +20,17 @@ class ChatContextTest {
     }
 
     @Test
+    fun `saudacao antiga persistida tambem e excluida`() {
+        val history = listOf(
+            Message("assistant", NeviConfig.LEGACY_GREETING_TEXT),
+            Message("user", "oi")
+        )
+        val ctx = ChatContext.buildContext(history)
+        assertTrue(ctx.none { it.content == NeviConfig.LEGACY_GREETING_TEXT })
+        assertEquals(2, ctx.size) // system + user
+    }
+
+    @Test
     fun `janela limita a 20 mensagens alem do system prompt`() {
         val history = (1..50).map { i ->
             Message(if (i % 2 == 0) "assistant" else "user", "msg $i")

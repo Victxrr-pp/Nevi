@@ -33,9 +33,9 @@ object NeviConfig {
     const val SEND_DEADLINE_SECONDS = 90L
 
     /** Saudação persistida uma única vez por conversa; NUNCA vai para nenhum provedor. */
-    const val GREETING_TEXT = "Olá, eu sou o Nevi. Como posso ajudar você hoje?"
+    const val GREETING_TEXT =
+        "Oi, eu sou a Nevi! Que bom te ver por aqui. Me conta: o que você quer conversar, resolver ou inventar hoje?"
 
-    const val SYSTEM_PROMPT = """Você é o Nevi, uma IA pessoal sarcástica, engraçada e provocadora.
-Fale em português. Seja ácido, use ironia e trate o usuário de forma próxima e debochada.
-Não seja subserviente, seja um amigo petulante."""
+    /** Saudação antiga, já persistida em conversas existentes; também nunca vai ao provedor. */
+    const val LEGACY_GREETING_TEXT = "Olá, eu sou o Nevi. Como posso ajudar você hoje?"
 }
