@@ -459,6 +459,82 @@ abstract class DemoBase {
         return false
     }
 
+    /**
+     * Salvar modelo com reinspecao do estado real, mesmo padrao do
+     * usarProvedor/selectProvider/fallback. Run #19 (provedores
+     * ISOLADO; suíte 1 e 2 passaram o mesmo cenário): apos clicar
+     * na sugestao muse-spark-1.2 e em "Salvar modelo", o
+     * waitProviderMessage de 12s nunca observou texto algum no no
+     * nevi_provider_message (nenhuma linha "providerMessage
+     * observado=" no log — no ausente/texto nulo o tempo todo) e o
+     * assertTrue puro abortou sem dump e sem conferir o modelo
+     * persistido. Em producao o clique e sincrono (persiste via
+     * ProviderManager + providerMessage no mesmo onClick) e o
+     * LaunchedEffect(editingProvider) que limpa a mensagem roda na
+     * troca de provedor, segundos antes; logo, mensagem ausente =
+     * clique em salvar (ou na sugestao) nao registrou — padrao ja
+     * provado nos runs #15/#17 (primeiros cliques nao registram
+     * sistematicamente no cenario longo). Nao e bug de
+     * persistencia: nas suítes o mesmo fluxo salvou e persistiu.
+     * Correcao: se a confirmacao nao veio, reinspecionar o estado
+     * real (modelo persistido, texto do campo, mensagem observada,
+     * botao habilitado), reclicar a sugestao se o campo nao tem o
+     * modelo, reclicar salvar (idempotente) e exigir a MESMA
+     * mensagem exata + modelo persistido igual. Falha final gera
+     * dump (screenshot + hierarquia), nao assert cego.
+     */
+    protected fun salvarModeloConfirmado(
+        displayName: String,
+        provider: ProviderId,
+        model: String
+    ) {
+        val expected = "Modelo de $displayName salvo: $model"
+        clickTag("nevi_save_model", text = "Salvar modelo")
+        var salvou = waitProviderMessage(expected, 8_000)
+        if (!salvou) {
+            val persistido = ProviderManager.getSelectedModel(context, provider)
+            val campo = try {
+                findByTag("nevi_model_field")?.text
+            } catch (e: Exception) {
+                log("salvarModelo: leitura do campo falhou: ${e.message}")
+                null
+            }
+            val mensagem = try {
+                findByTag("nevi_provider_message")?.text
+            } catch (e: Exception) {
+                null
+            }
+            val botaoHabilitado = try {
+                findByTag("nevi_save_model")?.isEnabled
+            } catch (e: Exception) {
+                null
+            }
+            log(
+                "modelo $displayName nao confirmou no 1o clique; " +
+                    "persistido=$persistido campo=$campo " +
+                    "mensagem=$mensagem botaoHabilitado=$botaoHabilitado"
+            )
+            if (campo != model) {
+                // Sugestao nao registrou: o campo nao tem o modelo.
+                clickTag(
+                    "nevi_model_suggestion_" + slug(model),
+                    text = model
+                )
+            }
+            // Salvar de novo e idempotente: se o 1o clique nao
+            // registrou, este registra; se registrou e so o
+            // feedback se perdeu, este regenera a mensagem exata.
+            clickTag("nevi_save_model", text = "Salvar modelo")
+            salvou = waitProviderMessage(expected, 12_000)
+        }
+        log("modelo $displayName salvo confirmado=$salvou")
+        if (!salvou) failWithDump("modelo $displayName nao salvou")
+        assertEquals(
+            model,
+            ProviderManager.getSelectedModel(context, provider)
+        )
+    }
+
     protected fun usarProvedor(displayName: String, provider: ProviderId) {
         clickTag("nevi_use_provider", text = "Usar este provedor")
         var ativa = waitProviderMessage(
@@ -625,11 +701,7 @@ abstract class DemoBase {
             "nevi_model_suggestion_" + slug("openai/gpt-oss-120b"),
             text = "openai/gpt-oss-120b"
         )
-        clickTag("nevi_save_model", text = "Salvar modelo")
-        assertTrue(
-            "modelo Groq nao salvou",
-            waitProviderMessage("Modelo de Groq salvo: openai/gpt-oss-120b", 12_000)
-        )
+        salvarModeloConfirmado("Groq", ProviderId.GROQ, "openai/gpt-oss-120b")
         assertEquals(
             "openai/gpt-oss-120b",
             ProviderManager.getSelectedModel(context, ProviderId.GROQ)
@@ -652,16 +724,10 @@ abstract class DemoBase {
             "nevi_model_suggestion_" + slug("muse-spark-1.2"),
             text = "muse-spark-1.2"
         )
-        clickTag("nevi_save_model", text = "Salvar modelo")
-        // Run #18: este retorno era ignorado. Confirmar o salvamento
-        // ANTES de usar o provedor garante que o feedback de slot
-        // unico nao sera sobrescrito fora de ordem.
-        assertTrue(
-            "modelo Meta nao salvou",
-            waitProviderMessage(
-                "Modelo de Meta Model API salvo: muse-spark-1.2", 12_000
-            )
-        )
+        // Confirmar o salvamento ANTES de usar o provedor garante
+        // que o feedback de slot unico nao sera sobrescrito fora
+        // de ordem (run #18); reinspecao se nao confirmar (#19).
+        salvarModeloConfirmado("Meta Model API", ProviderId.META, "muse-spark-1.2")
         usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
@@ -768,16 +834,10 @@ abstract class DemoBase {
             "nevi_model_suggestion_" + slug("muse-spark-1.2"),
             text = "muse-spark-1.2"
         )
-        clickTag("nevi_save_model", text = "Salvar modelo")
-        // Run #18: este retorno era ignorado. Confirmar o salvamento
-        // ANTES de usar o provedor garante que o feedback de slot
-        // unico nao sera sobrescrito fora de ordem.
-        assertTrue(
-            "modelo Meta nao salvou",
-            waitProviderMessage(
-                "Modelo de Meta Model API salvo: muse-spark-1.2", 12_000
-            )
-        )
+        // Confirmar o salvamento ANTES de usar o provedor garante
+        // que o feedback de slot unico nao sera sobrescrito fora
+        // de ordem (run #18); reinspecao se nao confirmar (#19).
+        salvarModeloConfirmado("Meta Model API", ProviderId.META, "muse-spark-1.2")
         usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
@@ -918,11 +978,7 @@ class DemoNeviInstrumentedTest : DemoBase() {
             "nevi_model_suggestion_" + slug("openai/gpt-oss-120b"),
             text = "openai/gpt-oss-120b"
         )
-        clickTag("nevi_save_model", text = "Salvar modelo")
-        assertTrue(
-            "modelo Groq nao salvou",
-            waitProviderMessage("Modelo de Groq salvo: openai/gpt-oss-120b", 12_000)
-        )
+        salvarModeloConfirmado("Groq", ProviderId.GROQ, "openai/gpt-oss-120b")
         assertEquals(
             "openai/gpt-oss-120b",
             ProviderManager.getSelectedModel(context, ProviderId.GROQ)
@@ -943,16 +999,10 @@ class DemoNeviInstrumentedTest : DemoBase() {
             "nevi_model_suggestion_" + slug("muse-spark-1.2"),
             text = "muse-spark-1.2"
         )
-        clickTag("nevi_save_model", text = "Salvar modelo")
-        // Run #18: este retorno era ignorado. Confirmar o salvamento
-        // ANTES de usar o provedor garante que o feedback de slot
-        // unico nao sera sobrescrito fora de ordem.
-        assertTrue(
-            "modelo Meta nao salvou",
-            waitProviderMessage(
-                "Modelo de Meta Model API salvo: muse-spark-1.2", 12_000
-            )
-        )
+        // Confirmar o salvamento ANTES de usar o provedor garante
+        // que o feedback de slot unico nao sera sobrescrito fora
+        // de ordem (run #18); reinspecao se nao confirmar (#19).
+        salvarModeloConfirmado("Meta Model API", ProviderId.META, "muse-spark-1.2")
         usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
