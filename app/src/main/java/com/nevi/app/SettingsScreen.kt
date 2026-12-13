@@ -271,7 +271,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 "Ativo agora: ${activeProvider.displayName} · modelo ${ProviderManager.getSelectedModel(context, activeProvider)}",
-                color = neviAccent(), fontSize = 15.sp, fontWeight = FontWeight.Bold
+                color = neviAccent(), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                // Tag estavel p/ automacao: o texto e composto
+                // ("Ativo agora: X · modelo Y") e busca por texto
+                // exato "Ativo agora" nunca casa (run #17).
+                modifier = Modifier.testTag("nevi_active_provider")
             )
             Spacer(modifier = Modifier.height(16.dp))
             ProviderChips(editingProvider, configured) { editingProvider = it }

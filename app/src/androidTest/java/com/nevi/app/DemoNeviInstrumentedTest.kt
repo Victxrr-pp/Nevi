@@ -408,6 +408,44 @@ abstract class DemoBase {
         Thread.sleep(500)
     }
 
+    /**
+     * "Usar este provedor" com reinspecao, mesmo padrao do
+     * selectProvider/fallback. Run #17 (isolado): os primeiros
+     * cliques nao registraram sistematicamente (Meta/Cerebras/
+     * Fireworks/OpenRouter "nao abriu no 1o clique") e o clique em
+     * nevi_use_provider tambem nao registrou — sem retry, o assert
+     * de feedback falhou, embora o mesmo fluxo passasse nas suites.
+     * Em producao o clique e sincrono (persiste + providerMessage +
+     * botao desabilita, pois enabled = editing != active): se o
+     * feedback nao veio e o botao continua habilitado, o clique nao
+     * registrou e reclicar e idempotente. Assert final identico,
+     * agora com dump de hierarquia em falha.
+     */
+    protected fun usarProvedor(displayName: String, provider: ProviderId) {
+        clickTag("nevi_use_provider", text = "Usar este provedor")
+        var ativa = waitText("$displayName agora é o provedor ativo", 6_000)
+        if (!ativa) {
+            val botaoHabilitado = try {
+                findByTag("nevi_use_provider")?.isEnabled
+            } catch (e: Exception) {
+                log("usarProvedor: leitura do botao falhou: ${e.message}")
+                null
+            }
+            log(
+                "$displayName nao confirmou ativo no 1o clique; " +
+                    "botaoHabilitado=$botaoHabilitado " +
+                    "provedorPersistido=${ProviderManager.getSelectedProvider(context)}"
+            )
+            if (botaoHabilitado == true) {
+                clickTag("nevi_use_provider", text = "Usar este provedor")
+            }
+            ativa = waitText("$displayName agora é o provedor ativo", 10_000)
+        }
+        log("$displayName virou provedor ativo=$ativa")
+        if (!ativa) failWithDump("$displayName nao virou provedor ativo")
+        assertEquals(provider, ProviderManager.getSelectedProvider(context))
+    }
+
     /** Estado conhecido: chave fictícia da Groq digitada e salva. */
     protected fun ensureGroqFictitiousKeySaved() {
         openSettings()
@@ -554,11 +592,7 @@ abstract class DemoBase {
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
         waitText("Modelo de Meta Model API salvo", 10_000)
-        clickTag("nevi_use_provider", text = "Usar este provedor")
-        val metaAtiva = waitText("Meta Model API agora é o provedor ativo", 10_000)
-        log("meta virou provedor ativo=$metaAtiva")
-        assertTrue("Meta nao virou provedor ativo", metaAtiva)
-        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
             ProviderManager.getSelectedModel(context, ProviderId.META)
@@ -666,12 +700,7 @@ abstract class DemoBase {
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
         waitText("Modelo de Meta Model API salvo", 10_000)
-        clickTag("nevi_use_provider", text = "Usar este provedor")
-        assertTrue(
-            "Meta nao virou provedor ativo",
-            waitText("Meta Model API agora é o provedor ativo", 10_000)
-        )
-        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
             ProviderManager.getSelectedModel(context, ProviderId.META)
@@ -705,11 +734,20 @@ abstract class DemoBase {
         )
         log("persistencia conferida: provedor=META modelo=muse-spark-1.2")
         openSettings()
-        ensureVisible(text = "Ativo agora")
-        val ativoMeta = waitText("Ativo agora: Meta Model API", 10_000)
-        log("configuracoes reabrem no provedor persistido=$ativoMeta")
+        // Run #17 (3/3): busca por texto exato "Ativo agora" nunca
+        // casa o texto composto real ("Ativo agora: Meta Model API
+        // · modelo muse-spark-1.2", visivel na hierarquia da
+        // falha). Buscar pela tag estavel e conferir o texto
+        // completo exato — assert mais forte, sem contains generico.
+        val ativo = ensureVisible(tag = "nevi_active_provider")
+        val textoAtivo = ativo.text
+        log("configuracoes reabrem no provedor persistido: texto=$textoAtivo")
         shot("27-persistencia-configuracoes")
-        assertTrue("provedor persistido nao exibido", ativoMeta)
+        assertEquals(
+            "provedor persistido nao exibido",
+            "Ativo agora: Meta Model API · modelo muse-spark-1.2",
+            textoAtivo
+        )
     }
 }
 
@@ -826,12 +864,7 @@ class DemoNeviInstrumentedTest : DemoBase() {
         )
         clickTag("nevi_save_model", text = "Salvar modelo")
         waitText("Modelo de Meta Model API salvo", 10_000)
-        clickTag("nevi_use_provider", text = "Usar este provedor")
-        assertTrue(
-            "Meta nao virou provedor ativo",
-            waitText("Meta Model API agora é o provedor ativo", 10_000)
-        )
-        assertEquals(ProviderId.META, ProviderManager.getSelectedProvider(context))
+        usarProvedor("Meta Model API", ProviderId.META)
         assertEquals(
             "muse-spark-1.2",
             ProviderManager.getSelectedModel(context, ProviderId.META)
