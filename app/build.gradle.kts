@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -94,4 +98,47 @@ dependencies {
     // Demonstração prática no emulador (DemoNeviInstrumentedTest):
     // dirige a UI real e captura screenshots. Só teste, sem produção.
     androidTestImplementation(libs.androidx.test.uiautomator)
+}
+
+// Tipografia Manrope (OFL 1.1): o arquivo variável (~165 KB) é
+// baixado em tempo de build com SHA-256 fixo e embutido no APK
+// como res/font/manrope.ttf — offline em runtime, sem dependência
+// de download de fontes. O download em build existe porque o canal
+// de escrita no repositório só aceita arquivos de texto UTF-8; a
+// licença viaja no app em assets/licenses/manrope-OFL.txt.
+val manropeResDir = layout.buildDirectory.dir("generated/neviFont/res")
+val downloadManropeFont = tasks.register("downloadManropeFont") {
+    outputs.dir(manropeResDir)
+    doLast {
+        val fontFile = manropeResDir.get().file("font/manrope.ttf").asFile
+        val expectedSha256 =
+            "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6"
+        fun sha256(file: File): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(file.readBytes())
+                .joinToString("") { "%02x".format(it) }
+        if (!fontFile.exists() || sha256(fontFile) != expectedSha256) {
+            fontFile.parentFile.mkdirs()
+            URL(
+                "https://github.com/google/fonts/raw/main/ofl/manrope/Manrope%5Bwght%5D.ttf"
+            ).openStream().use { input ->
+                fontFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(sha256(fontFile) == expectedSha256) {
+                "SHA-256 da fonte Manrope não confere; download abortado."
+            }
+        }
+    }
+}
+
+android {
+    sourceSets {
+        getByName("main") {
+            res.srcDir(manropeResDir)
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(downloadManropeFont)
 }

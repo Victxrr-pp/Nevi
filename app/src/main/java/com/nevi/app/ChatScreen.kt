@@ -34,6 +34,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import android.provider.Settings
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -283,17 +287,20 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     }
                 }
 
-                // Mascote real: a imagem de referência da Nevi, com pulsação e brilho.
-                NeviMascot()
-
                 // Status dinâmico: reflete o estado real do ViewModel
                 // (isLoading/streamingText/justCompleted), sem frases
-                // aleatórias. Ver NeviStatus.kt.
+                // aleatórias. Ver NeviStatus.kt. A mascote animada e o
+                // cartão de status leem o MESMO estado.
                 val status = neviStatus(
                     isLoading = isLoading,
                     streamingText = viewModel.streamingText.value,
                     justCompleted = viewModel.justCompleted.value
                 )
+
+                // Mascote real animada: imagem de referência da Nevi
+                // com flutuação, respiração luminosa e piscadas,
+                // reagindo ao estado real acima.
+                NeviMascot(status = status)
                 LaunchedEffect(viewModel.justCompleted.value) {
                     if (viewModel.justCompleted.value) {
                         delay(2500)
@@ -418,6 +425,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             visible = true,
                             enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn()
                         ) {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val bubbleMaxWidth = neviBubbleMaxWidthDp(maxWidth.value).dp
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -431,7 +440,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(0.85f)
+                                        .widthIn(max = bubbleMaxWidth)
                                         .clip(bubbleShape)
                                         .then(
                                             if (isUser) {
@@ -450,8 +459,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                             color = if (isUser) NeviDarkBackground else neviTextPrimary()
                                         )
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.End
+                                            modifier = Modifier.align(Alignment.End)
                                         ) {
                                             TextButton(
                                                 onClick = {
@@ -479,6 +487,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                     }
                                 }
                             }
+                            }
                         }
                     }
 
@@ -487,6 +496,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     val streaming = viewModel.streamingText.value
                     if (!streaming.isNullOrEmpty()) {
                         item(key = "nevi_streaming") {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val bubbleMaxWidth = neviBubbleMaxWidthDp(maxWidth.value).dp
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.Start
@@ -497,7 +508,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(0.85f)
+                                        .widthIn(max = bubbleMaxWidth)
                                         .clip(bubbleShape)
                                         .background(neviGlass())
                                         .border(1.dp, neviBorder().copy(alpha = 0.6f), bubbleShape)
@@ -517,6 +528,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -592,47 +604,157 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     }
 }
 
-// MASCOTE REAL DA NEVI: a imagem de referência (esfera de vidro verde com o N).
-// Nada desenhado em código: só a imagem, com pulsação suave e brilho verde.
+// MASCOTE REAL ANIMADA DA NEVI (refinamento visual 2026-12-16).
+// A imagem é a referência oficial (nevi_mascot.png) — nada desenhado
+// em Canvas, nenhum GIF repetindo. A vida vem de camadas nativas do
+// Compose sobre a imagem real: flutuação suave, respiração luminosa
+// esmeralda/turquesa, piscada sutil (compressão vertical breve) e
+// assinatura própria por estado REAL da conversa (ver
+// NeviMascotMotion.kt). Transições entre estados são animadas
+// (spring/tween), nunca cortes. Se o sistema estiver com animações
+// desligadas (redução de movimento), a mascote fica estática.
+// Limitação declarada: só existe um asset de expressão utilizável
+// (a esfera feliz); as expressões por estado são transmitidas por
+// movimento/brilho, não por troca de rosto.
 @Composable
-fun NeviMascot(size: Dp = 150.dp) {
-    val transition = rememberInfiniteTransition(label = "nevi_pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+fun NeviMascot(status: NeviStatus = NeviStatus.IDLE, size: Dp = 150.dp) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) == 0f
+    }
+    val motion = neviMascotMotion(status)
+
+    // Transições naturais entre estados: cada parâmetro anima até o
+    // valor do novo estado em vez de pular.
+    val floatAmp by animateFloatAsState(
+        targetValue = if (reducedMotion) 0f else motion.floatAmplitudeDp,
+        animationSpec = tween(durationMillis = 600),
+        label = "nevi_float_amp"
+    )
+    val livelyAmp by animateFloatAsState(
+        targetValue = if (reducedMotion) 0f else motion.livelyAmplitudeDp,
+        animationSpec = tween(durationMillis = 600),
+        label = "nevi_lively_amp"
+    )
+    val tiltAmp by animateFloatAsState(
+        targetValue = if (reducedMotion) 0f else motion.tiltDegrees,
+        animationSpec = tween(durationMillis = 600),
+        label = "nevi_tilt_amp"
+    )
+    val glowStrength by animateFloatAsState(
+        targetValue = motion.glowStrength,
+        animationSpec = tween(durationMillis = 600),
+        label = "nevi_glow_strength"
+    )
+    val glowCyanMix by animateFloatAsState(
+        targetValue = motion.glowCyanMix,
+        animationSpec = tween(durationMillis = 600),
+        label = "nevi_glow_mix"
+    )
+    // Pop satisfeito ao concluir (spring), escala base nos demais.
+    val mascotScale by animateFloatAsState(
+        targetValue = if (reducedMotion) 1f else motion.targetScale,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
         ),
-        label = "nevi_pulse_scale"
+        label = "nevi_mascot_scale"
+    )
+    // Anel de conclusão: só no estado COMPLETED real.
+    val ringAlpha by animateFloatAsState(
+        targetValue = if (status == NeviStatus.COMPLETED && !reducedMotion) 0.55f else 0f,
+        animationSpec = tween(durationMillis = 450),
+        label = "nevi_ring_alpha"
     )
 
+    val transition = rememberInfiniteTransition(label = "nevi_mascot")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "nevi_phase"
+    )
+    val blinkPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "nevi_blink_phase"
+    )
+
+    val animatedMotion = motion.copy(
+        floatAmplitudeDp = floatAmp,
+        livelyAmplitudeDp = livelyAmp,
+        tiltDegrees = tiltAmp
+    )
+    val offsetY = if (reducedMotion) 0f else neviFloatOffsetDp(animatedMotion, phase)
+    val tilt = if (reducedMotion) 0f else
+        tiltAmp * kotlin.math.sin(phase * 2f * kotlin.math.PI.toFloat())
+    val blink = if (reducedMotion) 0f else neviBlinkFactor(blinkPhase)
+    val breath = if (reducedMotion) 1f else neviGlowBreath(phase)
+    val glowColor = lerp(NeviNeonGreen, NeviCyan, glowCyanMix)
+
     Box(
-        modifier = Modifier.size(size + 24.dp),
+        modifier = Modifier
+            .size(size + 24.dp)
+            .testTag("nevi_mascot")
+            .semantics { contentDescription = "Nevi: ${status.message}" },
         contentAlignment = Alignment.Center
     ) {
-        // Aurora difusa verde/ciano atrás da esfera
+        // Aurora difusa esmeralda/turquesa respirando atrás da esfera.
         Box(
             modifier = Modifier
                 .size(size + 24.dp)
+                .graphicsLayer {
+                    translationY = offsetY.dp.toPx()
+                    alpha = (0.35f + 0.65f * glowStrength) * breath
+                }
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            NeviNeonGreen.copy(alpha = 0.45f),
+                            glowColor.copy(alpha = 0.45f),
                             NeviCyan.copy(alpha = 0.22f),
                             Color.Transparent
                         )
                     )
                 )
         )
+        // Anel de conclusão (estado COMPLETED real).
+        if (ringAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .size(size + 14.dp)
+                    .graphicsLayer {
+                        translationY = offsetY.dp.toPx()
+                        scaleX = mascotScale
+                        scaleY = mascotScale
+                    }
+                    .border(2.dp, glowColor.copy(alpha = ringAlpha), CircleShape)
+            )
+        }
         Image(
             painter = painterResource(id = R.drawable.nevi_mascot),
-            contentDescription = "Nevi",
+            contentDescription = null,
             modifier = Modifier
                 .size(size)
-                .scale(pulse)
-                .shadow(24.dp, CircleShape, spotColor = NeviNeonGreen)
+                .graphicsLayer {
+                    translationY = offsetY.dp.toPx()
+                    rotationZ = tilt
+                    scaleX = mascotScale
+                    // Piscada: compressão vertical breve e sutil.
+                    scaleY = mascotScale * (1f - 0.06f * blink)
+                }
+                .shadow(24.dp, CircleShape, spotColor = glowColor)
                 .clip(CircleShape)
         )
     }
@@ -695,7 +817,7 @@ fun MarkdownText(text: String, color: Color) {
                     Text(
                         text = markdownAnnotated(block.spans, color),
                         color = color, fontSize = 16.sp, lineHeight = 22.sp,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
                 is MarkdownBlock.Quote -> Row {
@@ -710,12 +832,11 @@ fun MarkdownText(text: String, color: Color) {
                         text = markdownAnnotated(block.spans, color),
                         color = color, fontSize = 16.sp, lineHeight = 22.sp,
                         fontStyle = FontStyle.Italic,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
                 is MarkdownBlock.CodeBlock -> Box(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(neviSurface().copy(alpha = 0.85f))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
