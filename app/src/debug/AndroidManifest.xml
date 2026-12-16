@@ -14,6 +14,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:networkSecurityConfig="@xml/network_security_config_debug" />
+        android:networkSecurityConfig="@xml/network_security_config_debug">
+        <!-- Harness de evidência visual, somente debug. -->
+        <activity
+            android:name=".VisualEvidenceActivity"
+            android:exported="true" />
+    </application>
 
 </manifest>
