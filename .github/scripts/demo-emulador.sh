@@ -103,6 +103,39 @@ else
 fi
 rm -f demo-logcat-com-chave.txt demo-logcat-vazamento-real.txt demo-logcat-bruto.txt
 
+# Evidência visual do refinamento 2026-12-16: mascote animada nos
+# estados + balões curto/longo (harness debug rotulado). As suítes
+# acima rodam com animações desligadas (anti-flake); aqui religamos
+# só para gravar, depois de todas as verificações.
+echo "== EVIDENCIA VISUAL (mascote animada) =="
+adb shell settings put global window_animation_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global animator_duration_scale 1
+mkdir -p demo-screenshots/visual
+adb shell pm clear com.nevi.app
+adb shell am start -n com.nevi.app/.MainActivity
+sleep 6
+adb exec-out screencap -p > demo-screenshots/visual/00-tela-principal.png
+adb shell am start -n com.nevi.app/.VisualEvidenceActivity
+sleep 4
+adb shell screenrecord --time-limit 14 /sdcard/nevi-mascote-estados.mp4 &
+REC_PID=$!
+sleep 1
+adb exec-out screencap -p > demo-screenshots/visual/01-mascote-ociosa-baloes.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/visual/02-mascote-pensando.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/visual/03-mascote-respondendo.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/visual/04-mascote-concluida.png
+wait $REC_PID
+adb pull /sdcard/nevi-mascote-estados.mp4 demo-screenshots/visual/ || true
+ls -la demo-screenshots/visual/
+if [ ! -s demo-screenshots/visual/nevi-mascote-estados.mp4 ]; then
+  echo "FALHOU evidencia visual: video ausente"
+  FALHAS=$((FALHAS + 1))
+fi
+
 ls -la demo-screenshots/ resultados/
 echo "TOTAL DE FALHAS: $FALHAS" | tee resultados/resumo.txt
 test "$FALHAS" -eq 0
