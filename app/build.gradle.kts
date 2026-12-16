@@ -119,11 +119,22 @@ val downloadManropeFont = tasks.register("downloadManropeFont") {
                 .joinToString("") { "%02x".format(it) }
         if (!fontFile.exists() || sha256(fontFile) != expectedSha256) {
             fontFile.parentFile.mkdirs()
-            URL(
-                "https://github.com/google/fonts/raw/main/ofl/manrope/Manrope%5Bwght%5D.ttf"
-            ).openStream().use { input ->
-                fontFile.outputStream().use { output -> input.copyTo(output) }
+            var lastError: Exception? = null
+            for (attempt in 1..3) {
+                try {
+                    URL(
+                        "https://github.com/google/fonts/raw/main/ofl/manrope/Manrope%5Bwght%5D.ttf"
+                    ).openStream().use { input ->
+                        fontFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    lastError = null
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt < 3) Thread.sleep(2000L * attempt)
+                }
             }
+            if (lastError != null) throw lastError
             check(sha256(fontFile) == expectedSha256) {
                 "SHA-256 da fonte Manrope não confere; download abortado."
             }
