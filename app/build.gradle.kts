@@ -1,5 +1,3 @@
-import java.io.File
-import java.net.URL
 import java.security.MessageDigest
 
 plugins {
@@ -100,44 +98,34 @@ dependencies {
     androidTestImplementation(libs.androidx.test.uiautomator)
 }
 
-// Tipografia Manrope (OFL 1.1): o arquivo variável (~165 KB) é
-// baixado em tempo de build com SHA-256 fixo e embutido no APK
-// como res/font/manrope.ttf — offline em runtime, sem dependência
-// de download de fontes. O download em build existe porque o canal
-// de escrita no repositório só aceita arquivos de texto UTF-8; a
-// licença viaja no app em assets/licenses/manrope-OFL.txt.
+// Tipografia Manrope (OFL 1.1): o arquivo variável (~165 KB) vive
+// no repositório em base64 dividido em 3 partes
+// (app/src/main/font/manrope.ttf.b64.part1..3, porque o canal de
+// escrita só aceita texto UTF-8 em payloads limitados) e é
+// decodificado em tempo de build, com SHA-256 conferido, para
+// res/font/manrope.ttf — embutido no APK, offline em runtime e no
+// build, sem dependência de download de fontes. Licença em
+// assets/licenses/manrope-OFL.txt.
 val manropeResDir = layout.buildDirectory.dir("generated/neviFont/res")
 val downloadManropeFont = tasks.register("downloadManropeFont") {
+    val encodedParts = (1..3).map {
+        layout.projectDirectory.file("src/main/font/manrope.ttf.b64.part$it")
+    }
+    inputs.files(encodedParts)
     outputs.dir(manropeResDir)
     doLast {
         val fontFile = manropeResDir.get().file("font/manrope.ttf").asFile
         val expectedSha256 =
             "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6"
-        fun sha256(file: File): String =
-            MessageDigest.getInstance("SHA-256")
-                .digest(file.readBytes())
-                .joinToString("") { "%02x".format(it) }
-        if (!fontFile.exists() || sha256(fontFile) != expectedSha256) {
-            fontFile.parentFile.mkdirs()
-            var lastError: Exception? = null
-            for (attempt in 1..3) {
-                try {
-                    URL(
-                        "https://github.com/google/fonts/raw/main/ofl/manrope/Manrope%5Bwght%5D.ttf"
-                    ).openStream().use { input ->
-                        fontFile.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    lastError = null
-                    break
-                } catch (e: Exception) {
-                    lastError = e
-                    if (attempt < 3) Thread.sleep(2000L * attempt)
-                }
-            }
-            if (lastError != null) throw lastError
-            check(sha256(fontFile) == expectedSha256) {
-                "SHA-256 da fonte Manrope não confere; download abortado."
-            }
+        fontFile.parentFile.mkdirs()
+        val encoded = encodedParts.joinToString("") { it.asFile.readText() }
+        val decoded = java.util.Base64.getMimeDecoder().decode(encoded)
+        fontFile.writeBytes(decoded)
+        val actualSha256 = MessageDigest.getInstance("SHA-256")
+            .digest(decoded)
+            .joinToString("") { "%02x".format(it) }
+        check(actualSha256 == expectedSha256) {
+            "SHA-256 da fonte Manrope não confere; build abortado."
         }
     }
 }
