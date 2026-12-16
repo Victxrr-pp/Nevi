@@ -8,6 +8,7 @@ package com.nevi.app
  * quebram linhas naturalmente até este limite — inclusive com
  * fonte grande do sistema, porque o teto é proporcional à tela.
  */
+// Teto proporcional: 85% da largura disponível da conversa.
 const val NEVI_BUBBLE_MAX_FRACTION = 0.85f
 
 fun neviBubbleMaxWidthDp(containerWidthDp: Float): Float =
