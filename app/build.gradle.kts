@@ -99,8 +99,8 @@ dependencies {
 }
 
 // Tipografia Manrope (OFL 1.1): o arquivo variável (~165 KB) vive
-// no repositório em base64 dividido em 3 partes
-// (app/src/main/font/manrope.ttf.b64.part1..3, porque o canal de
+// no repositório em base64 dividido em 4 partes
+// (app/src/main/font/manrope.ttf.b64.part1..4, porque o canal de
 // escrita só aceita texto UTF-8 em payloads limitados) e é
 // decodificado em tempo de build, com SHA-256 conferido, para
 // res/font/manrope.ttf — embutido no APK, offline em runtime e no
@@ -108,7 +108,7 @@ dependencies {
 // assets/licenses/manrope-OFL.txt.
 val manropeResDir = layout.buildDirectory.dir("generated/neviFont/res")
 val downloadManropeFont = tasks.register("downloadManropeFont") {
-    val encodedParts = (1..3).map {
+    val encodedParts = (1..4).map {
         layout.projectDirectory.file("src/main/font/manrope.ttf.b64.part$it")
     }
     inputs.files(encodedParts)
