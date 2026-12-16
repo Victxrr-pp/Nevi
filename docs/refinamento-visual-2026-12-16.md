@@ -32,3 +32,5 @@ Branch `multi-provedores` (sem merge para `main`).
   balões curto/longo no emulador (animações religadas só nessa parte).
 - Emulador não substitui o JOVI Y29: etapa aguarda avaliação visual
   no aparelho real.
+
+- CI: Build #146/#147/#148 e Demo #38/#39 verdes; falhas rápidas posteriores no passo de build sob concorrência de runs (re-disparo após drenagem).
