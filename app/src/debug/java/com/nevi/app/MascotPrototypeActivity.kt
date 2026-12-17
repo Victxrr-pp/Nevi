@@ -104,9 +104,13 @@ class MascotPrototypeActivity : ComponentActivity() {
                             )
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Comparação estática: uma só instância animada
+                            // (a grande) — metade da carga de desenho no
+                            // emulador/JOVI, sem mudar a aparência.
                             NeviDynamicMascotPrototype(
                                 expression = NeviPrototypeExpression.IDLE,
-                                modifier = Modifier.size(120.dp)
+                                modifier = Modifier.size(120.dp),
+                                animated = false
                             )
                             Text(
                                 text = "Protótipo (Canvas)",

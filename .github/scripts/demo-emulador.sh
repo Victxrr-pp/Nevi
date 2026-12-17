@@ -207,25 +207,28 @@ abre_prototipo() {
 }
 
 grava_prototipo() {
-  # Grava 16s capturando as expressões; retenta a gravação 1x se o
-  # vídeo vier ausente/vazio (screenrecord e' a parte fragil).
+  # Screenshots e vídeo EM SEQUÊNCIA, nunca simultâneos: screenrecord
+  # + screencap ao mesmo tempo sobre o Canvas animado derrubou o
+  # emulador nas Demos #50/#51 (adb perdeu o device). Primeiro as 5
+  # expressões (ciclo de 2,8s), depois reabre e grava sozinho.
+  abre_prototipo || return 1
+  sleep 1
+  captura_prototipo demo-screenshots/prototipo/01-ociosa.png || PROTO_OK=0
+  sleep 3
+  captura_prototipo demo-screenshots/prototipo/02-piscando.png || PROTO_OK=0
+  sleep 3
+  captura_prototipo demo-screenshots/prototipo/03-pensando.png || PROTO_OK=0
+  sleep 3
+  captura_prototipo demo-screenshots/prototipo/04-respondendo.png || PROTO_OK=0
+  sleep 3
+  captura_prototipo demo-screenshots/prototipo/05-concluida.png || PROTO_OK=0
+
   local tentativa=1
   while [ "$tentativa" -le 2 ]; do
     abre_prototipo || return 1
     adb shell rm -f /sdcard/nevi-prototipo-mascote.mp4
-    adb shell screenrecord --time-limit 16 /sdcard/nevi-prototipo-mascote.mp4 &
-    REC2_PID=$!
-    sleep 1
-    captura_prototipo demo-screenshots/prototipo/01-ociosa.png || PROTO_OK=0
-    sleep 3
-    captura_prototipo demo-screenshots/prototipo/02-piscando.png || PROTO_OK=0
-    sleep 3
-    captura_prototipo demo-screenshots/prototipo/03-pensando.png || PROTO_OK=0
-    sleep 3
-    captura_prototipo demo-screenshots/prototipo/04-respondendo.png || PROTO_OK=0
-    sleep 3
-    captura_prototipo demo-screenshots/prototipo/05-concluida.png || PROTO_OK=0
-    wait $REC2_PID
+    echo "prototipo: gravando video 14s (tentativa $tentativa/2)..."
+    adb shell screenrecord --time-limit 14 /sdcard/nevi-prototipo-mascote.mp4
     espera_dispositivo || return 1
     adb pull /sdcard/nevi-prototipo-mascote.mp4 demo-screenshots/prototipo/ || true
     if [ -s demo-screenshots/prototipo/nevi-prototipo-mascote.mp4 ]; then
