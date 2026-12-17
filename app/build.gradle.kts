@@ -98,27 +98,24 @@ dependencies {
     androidTestImplementation(libs.androidx.test.uiautomator)
 }
 
-// Tipografia Manrope (OFL 1.1): o arquivo variável (~165 KB) vive
-// no repositório em base64 dividido em 4 partes
-// (app/src/main/font/manrope.ttf.b64.part1..4, porque o canal de
-// escrita só aceita texto UTF-8 em payloads limitados) e é
-// decodificado em tempo de build, com SHA-256 conferido, para
-// res/font/manrope.ttf — embutido no APK, offline em runtime e no
-// build, sem dependência de download de fontes. Licença em
-// assets/licenses/manrope-OFL.txt.
+// Tipografia Manrope (OFL 1.1): arquivo variável (~165 KB) embutido
+// no APK como res/font/manrope.ttf. A fonte também vive no repo em
+// base64 (app/src/main/font/manrope.ttf.b64.part1..4); a tarefa
+// decodifica localmente com SHA-256 conferido — sem download.
+// Licença em assets/licenses/manrope-OFL.txt.
 val manropeResDir = layout.buildDirectory.dir("generated/neviFont/res")
 val downloadManropeFont = tasks.register("downloadManropeFont") {
-    val encodedParts = (1..4).map {
-        layout.projectDirectory.file("src/main/font/manrope.ttf.b64.part$it")
-    }
-    inputs.files(encodedParts)
     outputs.dir(manropeResDir)
     doLast {
         val fontFile = manropeResDir.get().file("font/manrope.ttf").asFile
         val expectedSha256 =
             "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6"
         fontFile.parentFile.mkdirs()
-        val encoded = encodedParts.joinToString("") { it.asFile.readText() }
+        val encoded = (1..4).joinToString("") { part ->
+            layout.projectDirectory
+                .file("src/main/font/manrope.ttf.b64.part$part")
+                .asFile.readText()
+        }
         val decoded = java.util.Base64.getMimeDecoder().decode(encoded)
         fontFile.writeBytes(decoded)
         val actualSha256 = MessageDigest.getInstance("SHA-256")
