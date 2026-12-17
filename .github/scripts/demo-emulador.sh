@@ -116,11 +116,12 @@ adb shell pm clear com.nevi.app
 adb shell am start -n com.nevi.app/.MainActivity
 sleep 6
 adb exec-out screencap -p > demo-screenshots/visual/00-tela-principal.png
+# Screenshots e vídeo EM SEQUÊNCIA, nunca simultâneos:
+# screenrecord + screencap ao mesmo tempo sobre o Canvas animado
+# derrubou o emulador nas Demos #50/#51. Primeiro os estados
+# (ciclo de 3s do harness), depois reabre e grava sozinho.
 adb shell am start -n com.nevi.app/.VisualEvidenceActivity
 sleep 4
-adb shell screenrecord --time-limit 14 /sdcard/nevi-mascote-estados.mp4 &
-REC_PID=$!
-sleep 1
 adb exec-out screencap -p > demo-screenshots/visual/01-mascote-ociosa-baloes.png
 sleep 3
 adb exec-out screencap -p > demo-screenshots/visual/02-mascote-pensando.png
@@ -128,7 +129,10 @@ sleep 3
 adb exec-out screencap -p > demo-screenshots/visual/03-mascote-respondendo.png
 sleep 3
 adb exec-out screencap -p > demo-screenshots/visual/04-mascote-concluida.png
-wait $REC_PID
+adb shell am start -n com.nevi.app/.VisualEvidenceActivity
+sleep 2
+adb shell rm -f /sdcard/nevi-mascote-estados.mp4
+adb shell screenrecord --time-limit 14 /sdcard/nevi-mascote-estados.mp4
 adb pull /sdcard/nevi-mascote-estados.mp4 demo-screenshots/visual/ || true
 ls -la demo-screenshots/visual/
 if [ ! -s demo-screenshots/visual/nevi-mascote-estados.mp4 ]; then

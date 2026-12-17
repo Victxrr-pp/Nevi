@@ -2,7 +2,6 @@ package com.nevi.app
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +30,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -297,9 +295,9 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     justCompleted = viewModel.justCompleted.value
                 )
 
-                // Mascote real animada: imagem de referência da Nevi
-                // com flutuação, respiração luminosa e piscadas,
-                // reagindo ao estado real acima.
+                // Mascote dinâmica aprovada (esfera flutuante sem
+                // pés, renderizada em Canvas), reagindo ao estado
+                // real acima.
                 NeviMascot(status = status)
                 LaunchedEffect(viewModel.justCompleted.value) {
                     if (viewModel.justCompleted.value) {
@@ -604,18 +602,15 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
     }
 }
 
-// MASCOTE REAL ANIMADA DA NEVI (refinamento visual 2026-12-16).
-// A imagem é a referência oficial (nevi_mascot.png) — nada desenhado
-// em Canvas, nenhum GIF repetindo. A vida vem de camadas nativas do
-// Compose sobre a imagem real: flutuação suave, respiração luminosa
-// esmeralda/turquesa, piscada sutil (compressão vertical breve) e
-// assinatura própria por estado REAL da conversa (ver
-// NeviMascotMotion.kt). Transições entre estados são animadas
-// (spring/tween), nunca cortes. Se o sistema estiver com animações
-// desligadas (redução de movimento), a mascote fica estática.
-// Limitação declarada: só existe um asset de expressão utilizável
-// (a esfera feliz); as expressões por estado são transmitidas por
-// movimento/brilho, não por troca de rosto.
+// MASCOTE DINÂMICA DA NEVI (aprovada visualmente por Victor em
+// 2026-12-17, com a única alteração de remover os pés: esfera
+// digital flutuante, sem humanoide; sombra permanece). Substitui a
+// imagem estática PNG por renderização Compose Canvas em camadas
+// (NeviDynamicMascot.kt), ligada aos estados REAIS da conversa.
+// Flutuação, respiração luminosa, inclinação, pop e anel de
+// conclusão preservados do refinamento anterior; expressões do
+// rosto morfam por estado (piscada real no ocioso). Transições
+// animadas, nunca cortes. Redução de movimento: mascote estática.
 @Composable
 fun NeviMascot(status: NeviStatus = NeviStatus.IDLE, size: Dp = 150.dp) {
     val context = LocalContext.current
@@ -742,20 +737,24 @@ fun NeviMascot(status: NeviStatus = NeviStatus.IDLE, size: Dp = 150.dp) {
                     .border(2.dp, glowColor.copy(alpha = ringAlpha), CircleShape)
             )
         }
-        Image(
-            painter = painterResource(id = R.drawable.nevi_mascot),
-            contentDescription = null,
+        val expression = when {
+            status == NeviStatus.THINKING -> NeviMascotExpression.THINKING
+            status == NeviStatus.RESPONDING -> NeviMascotExpression.RESPONDING
+            status == NeviStatus.COMPLETED -> NeviMascotExpression.COMPLETED
+            blink > 0.4f -> NeviMascotExpression.BLINK
+            else -> NeviMascotExpression.IDLE
+        }
+        NeviDynamicMascot(
+            expression = expression,
+            animated = !reducedMotion,
             modifier = Modifier
-                .size(size)
+                .size(size + 24.dp)
                 .graphicsLayer {
                     translationY = offsetY.dp.toPx()
                     rotationZ = tilt
                     scaleX = mascotScale
-                    // Piscada: compressão vertical breve e sutil.
-                    scaleY = mascotScale * (1f - 0.06f * blink)
+                    scaleY = mascotScale
                 }
-                .shadow(24.dp, CircleShape, spotColor = glowColor)
-                .clip(CircleShape)
         )
     }
 }
