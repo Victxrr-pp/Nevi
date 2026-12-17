@@ -396,9 +396,20 @@ abstract class DemoBase {
 
     protected fun selectProvider(displayName: String) {
         step("selecionar-provedor-$displayName")
+        // Demo #56 (modernização barra-orbe): com os insets de área
+        // segura, o conteúdo de Configurações desceu e o campo de
+        // modelo ficou abaixo da viewport ao clicar no chip — fora
+        // da viewport ele some da árvore de acessibilidade (mesmo
+        // padrão dos runs #16/#17), então esperar a tag sem rolar
+        // falhava mesmo com a edição aberta. Rolar até o campo
+        // (ensureVisible) e só então conferir o rótulo; o assert
+        // final é o mesmo, sem enfraquecer.
+        fun edicaoAberta(): Boolean {
+            ensureVisible(tag = "nevi_model_field")
+            return waitText("Modelo de $displayName", 5_000)
+        }
         clickTag("nevi_provider_chip_" + slug(displayName), text = displayName)
-        var abriu = waitTag("nevi_model_field", 6_000) &&
-            waitText("Modelo de $displayName", 3_000)
+        var abriu = edicaoAberta()
         if (!abriu) {
             // Run #15: clique com bounds instáveis caiu no chip
             // vizinho (edição continuou no provedor anterior, provado
@@ -407,8 +418,7 @@ abstract class DemoBase {
             // backToChat; o assert final é o mesmo.
             log("edicao de $displayName nao abriu no 1o clique; reinspecionando e clicando de novo")
             clickTag("nevi_provider_chip_" + slug(displayName), text = displayName)
-            abriu = waitTag("nevi_model_field", 10_000) &&
-                waitText("Modelo de $displayName", 5_000)
+            abriu = edicaoAberta()
         }
         if (!abriu) failWithDump("edicao de $displayName nao abriu")
         Thread.sleep(500)
