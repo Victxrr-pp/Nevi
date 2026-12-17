@@ -34,3 +34,5 @@ Branch `multi-provedores` (sem merge para `main`).
   no aparelho real.
 
 - CI: Build #146/#147/#148 e Demo #38/#39 verdes; falhas rápidas posteriores no passo de build sob concorrência de runs (re-disparo após drenagem).
+
+- Demo #41/#42/#43 verdes (suíte completa + evidência visual no artefato de screenshots).
