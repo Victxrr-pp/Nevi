@@ -136,6 +136,32 @@ if [ ! -s demo-screenshots/visual/nevi-mascote-estados.mp4 ]; then
   FALHAS=$((FALHAS + 1))
 fi
 
+# Protótipo mascote dinâmica (debug, isolado): expressões + vídeo +
+# comparação com a imagem atual, para aprovação visual.
+echo "== PROTOTIPO MASCOTE DINAMICA =="
+mkdir -p demo-screenshots/prototipo
+adb shell am start -n com.nevi.app/.MascotPrototypeActivity
+sleep 4
+adb shell screenrecord --time-limit 16 /sdcard/nevi-prototipo-mascote.mp4 &
+REC2_PID=$!
+sleep 1
+adb exec-out screencap -p > demo-screenshots/prototipo/01-ociosa.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/prototipo/02-piscando.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/prototipo/03-pensando.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/prototipo/04-respondendo.png
+sleep 3
+adb exec-out screencap -p > demo-screenshots/prototipo/05-concluida.png
+wait $REC2_PID
+adb pull /sdcard/nevi-prototipo-mascote.mp4 demo-screenshots/prototipo/ || true
+ls -la demo-screenshots/prototipo/
+if [ ! -s demo-screenshots/prototipo/nevi-prototipo-mascote.mp4 ]; then
+  echo "FALHOU prototipo: video ausente"
+  FALHAS=$((FALHAS + 1))
+fi
+
 ls -la demo-screenshots/ resultados/
 echo "TOTAL DE FALHAS: $FALHAS" | tee resultados/resumo.txt
 test "$FALHAS" -eq 0
