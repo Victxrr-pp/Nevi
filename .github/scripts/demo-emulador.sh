@@ -107,15 +107,110 @@ rm -f demo-logcat-com-chave.txt demo-logcat-vazamento-real.txt demo-logcat-bruto
 # estados + balões curto/longo (harness debug rotulado). As suítes
 # acima rodam com animações desligadas (anti-flake); aqui religamos
 # só para gravar, depois de todas as verificações.
+
+# Helpers de evidência (visual + navegação): o cold start após
+# `pm clear` pode passar de 6s no emulador (Demo #58: capturas
+# brancas de 28KB e tags ausentes, app renderizado só no vídeo).
+# Nada de sleep fixo como prova: relança limpo e aguarda a tag
+# real aparecer na hierarquia antes de capturar/tocar.
+dump_ui() {
+  rm -f /tmp/window_dump.xml
+  adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/window_dump.xml /tmp/window_dump.xml >/dev/null 2>&1 || true
+}
+espera_tag() {
+  # $1=tag $2=tentativas (2s cada). Sucesso só com a tag na hierarquia.
+  local tag="$1" max="${2:-30}" i=1
+  while [ "$i" -le "$max" ]; do
+    dump_ui
+    # Tag presente E visível na tela (drawer fechado mantém nós
+    # fora da viewport; presença sozinha não prova abertura).
+    if python3 - "$tag" <<'PYEOF'
+import re,sys
+tag=sys.argv[1]
+try: xml=open('/tmp/window_dump.xml').read()
+except Exception: sys.exit(1)
+for node in re.findall(r'<node[^>]*>',xml):
+    rid=re.search(r'resource-id="([^"]*)"',node)
+    b=re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',node)
+    if rid and b and rid.group(1).endswith(tag):
+        x1,y1,x2,y2=map(int,b.groups())
+        if x1>=0 and y1>=0 and x2>x1 and y2>y1: sys.exit(0)
+sys.exit(1)
+PYEOF
+    then
+      echo "espera_tag $tag: presente (tentativa $i/$max)"
+      return 0
+    fi
+    sleep 2
+    i=$((i + 1))
+  done
+  echo "espera_tag $tag: NAO apareceu apos $max tentativas"
+  return 1
+}
+tap_tag() {
+  dump_ui
+  xy=$(python3 - "$1" <<'PYEOF'
+import re,sys
+tag=sys.argv[1]
+try: xml=open('/tmp/window_dump.xml').read()
+except Exception: sys.exit(0)
+for node in re.findall(r'<node[^>]*>',xml):
+    rid=re.search(r'resource-id="([^"]*)"',node)
+    b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',node)
+    if rid and b and rid.group(1).endswith(tag):
+        x1,y1,x2,y2=map(int,b.groups())
+        if x2>x1 and y2>y1:
+            print((x1+x2)//2,(y1+y2)//2); break
+PYEOF
+)
+  if [ -z "$xy" ]; then echo "tap_tag $1: nao encontrado"; return 1; fi
+  echo "tap_tag $1 -> $xy"
+  adb shell input tap $xy
+  sleep 2
+}
+relanca_app_limpo() {
+  # Estado limpo e determinístico: mata, limpa, relança e só
+  # retorna com a barra-orbe (nevi_menu) na hierarquia. Uma
+  # segunda tentativa de relançamento se a primeira não renderizar.
+  adb shell am force-stop com.nevi.app
+  adb shell pm clear com.nevi.app
+  adb shell am start -W -n com.nevi.app/.MainActivity
+  if espera_tag nevi_menu 30; then return 0; fi
+  echo "relanca_app_limpo: primeira abertura sem nevi_menu, relancando..."
+  adb shell am force-stop com.nevi.app
+  sleep 2
+  adb shell am start -W -n com.nevi.app/.MainActivity
+  espera_tag nevi_menu 30
+}
+captura_real() {
+  # $1=destino $2=tag que prova a tela. Tela branca/vazia do cold
+  # start tem ~28KB; a tela real, centenas de KB. Retenta aguardando
+  # a tag; só aceita captura com conteúdo (>60KB).
+  local destino="$1" tag="$2" i=1 tam=0
+  while [ "$i" -le 3 ]; do
+    espera_tag "$tag" 15 || return 1
+    adb exec-out screencap -p > "$destino"
+    tam=$(wc -c < "$destino")
+    if [ "$tam" -gt 60000 ]; then
+      echo "captura_real $destino: $tam bytes (tentativa $i)"
+      return 0
+    fi
+    echo "captura_real $destino: apenas $tam bytes (tela em branco?), retentando..."
+    sleep 3
+    i=$((i + 1))
+  done
+  echo "captura_real $destino: FALHOU apos retries ($tam bytes)"
+  return 1
+}
+
 echo "== EVIDENCIA VISUAL (mascote animada) =="
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
 mkdir -p demo-screenshots/visual
-adb shell pm clear com.nevi.app
-adb shell am start -n com.nevi.app/.MainActivity
-sleep 6
-adb exec-out screencap -p > demo-screenshots/visual/00-tela-principal.png
+relanca_app_limpo || FALHAS=$((FALHAS + 1))
+captura_real demo-screenshots/visual/00-tela-principal.png nevi_menu || FALHAS=$((FALHAS + 1))
 # Screenshots e vídeo EM SEQUÊNCIA, nunca simultâneos:
 # screenrecord + screencap ao mesmo tempo sobre o Canvas animado
 # derrubou o emulador nas Demos #50/#51. Primeiro os estados
@@ -145,43 +240,19 @@ fi
 # Nunca screenrecord+screencap simultâneos.
 echo "== EVIDENCIA NAVEGACAO (barra-orbe) =="
 mkdir -p demo-screenshots/navegacao
-tap_tag() {
-  adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/window_dump.xml /tmp/window_dump.xml >/dev/null 2>&1 || true
-  xy=$(python3 - "$1" <<'PYEOF'
-import re,sys
-tag=sys.argv[1]
-try: xml=open('/tmp/window_dump.xml').read()
-except Exception: sys.exit(0)
-for node in re.findall(r'<node[^>]*>',xml):
-    rid=re.search(r'resource-id="([^"]*)"',node)
-    b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',node)
-    if rid and b and rid.group(1).endswith(tag):
-        x1,y1,x2,y2=map(int,b.groups())
-        if x2>x1 and y2>y1:
-            print((x1+x2)//2,(y1+y2)//2); break
-PYEOF
-)
-  if [ -z "$xy" ]; then echo "tap_tag $1: nao encontrado"; return 1; fi
-  echo "tap_tag $1 -> $xy"
-  adb shell input tap $xy
-  sleep 2
-}
-adb shell pm clear com.nevi.app
-adb shell am start -n com.nevi.app/.MainActivity
-sleep 6
-adb exec-out screencap -p > demo-screenshots/navegacao/01-barra-orbe.png
+relanca_app_limpo || FALHAS=$((FALHAS + 1))
+captura_real demo-screenshots/navegacao/01-barra-orbe.png nevi_menu || FALHAS=$((FALHAS + 1))
 tap_tag nevi_menu || FALHAS=$((FALHAS + 1))
-adb exec-out screencap -p > demo-screenshots/navegacao/02-menu-lateral.png
+captura_real demo-screenshots/navegacao/02-menu-lateral.png nevi_open_settings || FALHAS=$((FALHAS + 1))
 tap_tag nevi_open_settings || FALHAS=$((FALHAS + 1))
-sleep 2
 # Configurações usa FLAG_SECURE real (proteção das chaves): o
 # screencap retorna 0 bytes por design — isso NÃO é falha da
 # navegação e a flag não é desativada aqui. A prova de que a tela
 # abriu é a hierarquia de UI (tag nevi_settings_back presente);
 # a captura bloqueada fica registrada com nome explícito.
-adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
-adb pull /sdcard/window_dump.xml demo-screenshots/navegacao/03-configuracoes-hierarquia.xml >/dev/null 2>&1 || true
+if espera_tag nevi_settings_back 15; then
+  cp /tmp/window_dump.xml demo-screenshots/navegacao/03-configuracoes-hierarquia.xml
+fi
 if grep -q "nevi_settings_back" demo-screenshots/navegacao/03-configuracoes-hierarquia.xml 2>/dev/null; then
   echo "OK evidencia navegacao: configuracoes abertas (hierarquia confirma)"
 else
@@ -194,7 +265,7 @@ if [ ! -s demo-screenshots/navegacao/03-configuracoes-flag-secure-bloqueio.png ]
 fi
 # Volta e grava a navegação sozinha (sem screencap simultâneo).
 adb shell input keyevent 4
-sleep 2
+espera_tag nevi_menu 15 || true
 adb shell rm -f /sdcard/nevi-navegacao.mp4
 adb shell screenrecord --time-limit 24 /sdcard/nevi-navegacao.mp4 &
 REC_PID=$!
