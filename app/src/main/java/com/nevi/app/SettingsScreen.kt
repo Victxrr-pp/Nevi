@@ -176,6 +176,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: ChatViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(neviBackground())
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally

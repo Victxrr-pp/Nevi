@@ -379,6 +379,12 @@ abstract class DemoBase {
     protected fun openSettings(captureSecureBlock: Boolean = false) {
         step("abrir-configuracoes")
         hideKeyboard()
+        // Configurações moram no rodapé do menu lateral (barra-orbe
+        // 2026-12-17): abrir o menu primeiro, mesmo testTag.
+        if (findByTag("nevi_open_settings")?.let { fullyVisible(it) } != true) {
+            clickTag("nevi_menu", desc = "Menu", scroll = false)
+            assertTrue("menu nao abriu p/ configuracoes", waitTag("nevi_open_settings", 10_000))
+        }
         clickTag("nevi_open_settings", desc = "Configurações", scroll = false)
         assertTrue("configuracoes nao abriram", waitText("Aparência", 10_000))
         if (captureSecureBlock) shot("06a-configuracoes-flag-secure-bloqueio-real")
@@ -626,7 +632,7 @@ abstract class DemoBase {
         clickTag("nevi_menu", desc = "Menu", scroll = false)
         assertTrue(waitTag("nevi_new_chat", 10_000))
         shot("02-drawer-conversas")
-        clickTag("nevi_new_chat", text = "Novo Chat", scroll = false)
+        clickTag("nevi_new_chat", text = "Nova conversa", scroll = false)
         Thread.sleep(900)
         shot("03-nova-conversa")
         step("envio-sem-chave")

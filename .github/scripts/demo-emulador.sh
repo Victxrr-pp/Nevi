@@ -140,6 +140,57 @@ if [ ! -s demo-screenshots/visual/nevi-mascote-estados.mp4 ]; then
   FALHAS=$((FALHAS + 1))
 fi
 
+# Evidência da modernização de navegação (barra-orbe, 2026-12-17):
+# capturas reais sequenciais + gravação da navegação no app real.
+# Nunca screenrecord+screencap simultâneos.
+echo "== EVIDENCIA NAVEGACAO (barra-orbe) =="
+mkdir -p demo-screenshots/navegacao
+tap_tag() {
+  adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/window_dump.xml /tmp/window_dump.xml >/dev/null 2>&1 || true
+  bounds=$(grep -o "resource-id=\"$1\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" /tmp/window_dump.xml | head -1 | grep -o "bounds=\"[^\"]*\"" | tr -cd '0-9,[]')
+  if [ -z "$bounds" ]; then echo "tap_tag $1: nao encontrado"; return 1; fi
+  xy=$(echo "$bounds" | sed 's/\[//g; s/\]/ /g; s/,/ /g' | awk '{printf "%d %d", ($1+$3)/2, ($2+$4)/2}')
+  echo "tap_tag $1 -> $xy"
+  adb shell input tap $xy
+  sleep 2
+}
+adb shell pm clear com.nevi.app
+adb shell am start -n com.nevi.app/.MainActivity
+sleep 6
+adb exec-out screencap -p > demo-screenshots/navegacao/01-barra-orbe.png
+tap_tag nevi_menu || FALHAS=$((FALHAS + 1))
+adb exec-out screencap -p > demo-screenshots/navegacao/02-menu-lateral.png
+tap_tag nevi_open_settings || FALHAS=$((FALHAS + 1))
+sleep 2
+adb exec-out screencap -p > demo-screenshots/navegacao/03-configuracoes.png
+# Volta e grava a navegação sozinha (sem screencap simultâneo).
+adb shell input keyevent 4
+sleep 2
+adb shell rm -f /sdcard/nevi-navegacao.mp4
+adb shell screenrecord --time-limit 24 /sdcard/nevi-navegacao.mp4 &
+REC_PID=$!
+sleep 2
+tap_tag nevi_menu || true
+sleep 2
+adb shell input swipe 900 1200 100 1200 300
+sleep 2
+tap_tag nevi_new_chat_top || true
+sleep 2
+tap_tag nevi_menu || true
+sleep 2
+tap_tag nevi_open_settings || true
+sleep 3
+wait $REC_PID || true
+adb pull /sdcard/nevi-navegacao.mp4 demo-screenshots/navegacao/ || true
+ls -la demo-screenshots/navegacao/
+for arq in 01-barra-orbe.png 02-menu-lateral.png 03-configuracoes.png nevi-navegacao.mp4; do
+  if [ ! -s "demo-screenshots/navegacao/$arq" ]; then
+    echo "FALHOU evidencia navegacao: $arq ausente/vazio"
+    FALHAS=$((FALHAS + 1))
+  fi
+done
+
 # Protótipo mascote dinâmica (debug, isolado): expressões + vídeo +
 # comparação com a imagem atual, para aprovação visual.
 # Robustez (Demo #50): o adb perdeu o emulador nesta seção

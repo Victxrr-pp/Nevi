@@ -15,7 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Delete
@@ -131,76 +134,75 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
             drawerContent = {
                 ModalDrawerSheet(
                     drawerContainerColor = neviBackground(),
-                    modifier = Modifier.width(300.dp)
+                    modifier = Modifier.width(320.dp)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+                            .fillMaxHeight()
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Mesma mascote dinâmica aprovada, só redimensionada.
+                        NeviMascot(size = 56.dp, showTestTag = false)
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text(
-                                "Nevi AI",
-                                color = neviTextPrimary(),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Sua IA. Sua companhia.",
-                                color = neviTextSecondary(),
-                                fontSize = 13.sp
-                            )
+                            Text("Nevi AI", color = neviTextPrimary(), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Sua IA. Sua companhia.", color = neviTextSecondary(), fontSize = 13.sp)
                         }
                     }
 
-                    TextButton(
-                        onClick = {
-                            viewModel.createNewChat()
-                            scope.launch { drawerState.close() }
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("nevi_new_chat")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(UserBubbleGradient)
+                            .clickable {
+                                viewModel.createNewChat()
+                                scope.launch { drawerState.close() }
+                            }
+                            .testTag("nevi_new_chat"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Novo Chat", tint = NeviCyan)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Novo Chat", color = NeviCyan, fontSize = 16.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, tint = NeviDarkBackground, modifier = Modifier.size(24.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Nova conversa", color = NeviDarkBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
 
-                    Divider(color = neviBorder(), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    // Busca no histórico (A.3): título e mensagens.
                     OutlinedTextField(
                         value = viewModel.searchQuery.value,
                         onValueChange = { viewModel.searchConversations(it) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .testTag("nevi_search_field"),
+                        modifier = Modifier.fillMaxWidth().testTag("nevi_search_field"),
                         placeholder = { Text("Buscar conversas...", color = neviTextSecondary()) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = neviTextSecondary(), modifier = Modifier.size(22.dp)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = neviBorder(),
+                            focusedBorderColor = neviAccent().copy(alpha = 0.6f),
                             unfocusedBorderColor = neviBorder(),
                             focusedTextColor = neviTextPrimary(),
                             unfocusedTextColor = neviTextPrimary(),
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent
+                            focusedContainerColor = neviSurface().copy(alpha = 0.6f),
+                            unfocusedContainerColor = neviSurface().copy(alpha = 0.6f)
                         ),
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(28.dp)
                     )
-                    if (viewModel.searchQuery.value.isNotBlank() &&
-                        viewModel.searchResults.isEmpty()
-                    ) {
-                        Text(
-                            "Nenhuma conversa encontrada.",
-                            color = neviTextSecondary(),
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
+                    if (viewModel.searchQuery.value.isNotBlank() && viewModel.searchResults.isEmpty()) {
+                        Text("Nenhuma conversa encontrada.", color = neviTextSecondary(), fontSize = 14.sp,
+                            modifier = Modifier.padding(vertical = 8.dp))
                     }
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     LazyColumn(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         val shownConversations =
@@ -208,25 +210,18 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             else viewModel.searchResults
                         items(shownConversations, key = { it.id }) { chat ->
                             val isSelected = viewModel.currentChatId.value == chat.id
+                            var actionsOpen by remember { mutableStateOf(false) }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(24.dp))
-                                    .background(
-                                        if (isSelected) NeviNeonGreen.copy(alpha = 0.18f)
-                                        else Color.Transparent
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) NeviNeonGreen.copy(alpha = 0.4f)
-                                        else Color.Transparent,
-                                        shape = RoundedCornerShape(24.dp)
-                                    )
+                                    .background(if (isSelected) NeviNeonGreen.copy(alpha = 0.18f) else Color.Transparent)
+                                    .border(1.dp, if (isSelected) NeviNeonGreen.copy(alpha = 0.4f) else Color.Transparent, RoundedCornerShape(24.dp))
                                     .clickable {
                                         viewModel.selectChat(chat.id)
                                         scope.launch { drawerState.close() }
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -236,31 +231,61 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            renameTarget = chat.id to chat.title
-                                            renameText = chat.title
-                                        },
-                                        modifier = Modifier.testTag("nevi_rename_" + chat.id)
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.Edit,
-                                            contentDescription = "Renomear conversa ${chat.title}",
-                                            tint = neviTextSecondary(),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    IconButton(onClick = { viewModel.deleteConversation(chat.id) }) {
-                                        Icon(
-                                            Icons.Outlined.Delete,
-                                            contentDescription = "Apagar conversa ${chat.title}",
-                                            tint = neviTextSecondary(),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                    Box {
+                                        IconButton(onClick = { actionsOpen = true }, modifier = Modifier.size(44.dp)) {
+                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Ações da conversa ${chat.title}", tint = neviTextSecondary(), modifier = Modifier.size(22.dp))
+                                        }
+                                        DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("Renomear") },
+                                                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                                onClick = {
+                                                    actionsOpen = false
+                                                    renameTarget = chat.id to chat.title
+                                                    renameText = chat.title
+                                                },
+                                                modifier = Modifier.testTag("nevi_rename_" + chat.id)
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Apagar") },
+                                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                                onClick = {
+                                                    actionsOpen = false
+                                                    viewModel.deleteConversation(chat.id)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Configurações: cartão grande no rodapé do menu.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(neviSurface().copy(alpha = 0.92f))
+                            .border(1.dp, neviAccent().copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                            .clickable {
+                                scope.launch { drawerState.close() }
+                                showSettings = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("nevi_open_settings"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = neviAccent(), modifier = Modifier.size(26.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Configurações", color = neviTextPrimary(), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("Provedor · modelo · personalidade", color = neviTextSecondary(), fontSize = 13.sp)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = neviTextSecondary(), modifier = Modifier.size(24.dp))
+                    }
                     }
                 }
             }
@@ -269,31 +294,81 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(neviBackground())
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }, modifier = Modifier.testTag("nevi_menu")) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = neviAccent())
-                    }
-                    IconButton(onClick = { showSettings = true }, modifier = Modifier.testTag("nevi_open_settings")) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = neviTextSecondary())
-                    }
-                }
-
                 // Status dinâmico: reflete o estado real do ViewModel
                 // (isLoading/streamingText/justCompleted), sem frases
-                // aleatórias. Ver NeviStatus.kt. A mascote animada e o
-                // cartão de status leem o MESMO estado.
+                // aleatórias. Ver NeviStatus.kt. Barra-orbe, mascote
+                // animada e cartão de status leem o MESMO estado.
                 val status = neviStatus(
                     isLoading = isLoading,
                     streamingText = viewModel.streamingText.value,
                     justCompleted = viewModel.justCompleted.value
                 )
+                val shortStatus = when (status) {
+                    NeviStatus.IDLE -> "esperando você"
+                    NeviStatus.THINKING -> "pensando..."
+                    NeviStatus.RESPONDING -> "respondendo..."
+                    NeviStatus.COMPLETED -> "prontinho!"
+                    else -> status.message
+                }
+
+                // Barra-orbe flutuante (mockup aprovado 2026-12-17):
+                // cápsula de vidro abaixo da barra de status, orbe de
+                // conversas à esquerda, Nevi + status real no centro,
+                // nova conversa à direita. Alvos de 56dp.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(neviSurface().copy(alpha = 0.92f))
+                        .border(1.dp, neviAccent().copy(alpha = 0.45f), RoundedCornerShape(28.dp))
+                        .padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(neviAccent().copy(alpha = 0.12f))
+                            .border(1.5.dp, neviAccent().copy(alpha = 0.7f), CircleShape)
+                            .clickable { scope.launch { drawerState.open() } }
+                            .testTag("nevi_menu"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = neviAccent(), modifier = Modifier.size(26.dp))
+                    }
+                    Row(
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Nevi", color = neviTextPrimary(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(neviAccent()))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AnimatedContent(
+                            targetState = shortStatus,
+                            transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+                            label = "nevi_top_status"
+                        ) { current ->
+                            Text(current, color = neviTextSecondary(), fontSize = 14.sp, modifier = Modifier.testTag("nevi_top_status"))
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(UserBubbleGradient)
+                            .clickable { viewModel.createNewChat() }
+                            .testTag("nevi_new_chat_top"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Nova conversa", tint = NeviDarkBackground, modifier = Modifier.size(28.dp))
+                    }
+                }
 
                 // Mascote dinâmica aprovada (esfera flutuante sem
                 // pés, renderizada em Canvas), reagindo ao estado
@@ -612,7 +687,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 // rosto morfam por estado (piscada real no ocioso). Transições
 // animadas, nunca cortes. Redução de movimento: mascote estática.
 @Composable
-fun NeviMascot(status: NeviStatus = NeviStatus.IDLE, size: Dp = 150.dp) {
+fun NeviMascot(status: NeviStatus = NeviStatus.IDLE, size: Dp = 150.dp, showTestTag: Boolean = true) {
     val context = LocalContext.current
     val reducedMotion = remember(context) {
         Settings.Global.getFloat(
@@ -701,7 +776,7 @@ fun NeviMascot(status: NeviStatus = NeviStatus.IDLE, size: Dp = 150.dp) {
     Box(
         modifier = Modifier
             .size(size + 24.dp)
-            .testTag("nevi_mascot")
+            .then(if (showTestTag) Modifier.testTag("nevi_mascot") else Modifier)
             .semantics { contentDescription = "Nevi: ${status.message}" },
         contentAlignment = Alignment.Center
     ) {
