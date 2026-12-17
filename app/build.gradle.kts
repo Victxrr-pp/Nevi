@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.Base64
 
 plugins {
     alias(libs.plugins.android.application)
@@ -116,7 +117,7 @@ val downloadManropeFont = tasks.register("downloadManropeFont") {
                 .file("src/main/font/manrope.ttf.b64.part$part")
                 .asFile.readText()
         }
-        val decoded = java.util.Base64.getMimeDecoder().decode(encoded)
+        val decoded = Base64.getMimeDecoder().decode(encoded)
         fontFile.writeBytes(decoded)
         val actualSha256 = MessageDigest.getInstance("SHA-256")
             .digest(decoded)
