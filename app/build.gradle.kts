@@ -21,17 +21,44 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Assinatura fixa de release (autorizada por Victor em 2026-12-16):
+    // a chave vive FORA do repo, em GitHub Actions secrets
+    // (NEVI_KEYSTORE_BASE64 decodificado para NEVI_KEYSTORE_PATH no
+    // runner, NEVI_KEYSTORE_PASSWORD, NEVI_KEY_ALIAS, NEVI_KEY_PASSWORD).
+    // Sem os secrets (build local), cai para a assinatura debug com
+    // aviso — esse APK volta a conflitar na instalação por cima.
+    val neviKeystorePath = System.getenv("NEVI_KEYSTORE_PATH")
+    val hasFixedSigning = !neviKeystorePath.isNullOrBlank() &&
+        !System.getenv("NEVI_KEYSTORE_PASSWORD").isNullOrBlank()
+    signingConfigs {
+        create("release") {
+            if (hasFixedSigning) {
+                storeFile = file(neviKeystorePath!!)
+                storePassword = System.getenv("NEVI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NEVI_KEY_ALIAS") ?: "nevi"
+                keyPassword = System.getenv("NEVI_KEY_PASSWORD")
+                    ?: System.getenv("NEVI_KEYSTORE_PASSWORD")
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Etapa A.5: minify + shrink de recursos ATIVADOS, com
-            // regras em proguard-rules.pro (Retrofit/Gson/Room/Tink/
-            // DataStore preservados). Assinatura DEBUG/TEMPORÁRIA
-            // declarada: a chave definitiva é decisão do Victor e NÃO
-            // é definida aqui. APK release assim serve para teste,
-            // não é a assinatura final de distribuição.
+            // Minify + shrink de recursos ATIVADOS, regras em
+            // proguard-rules.pro. Assinatura: chave fixa via secrets
+            // quando presentes; senão debug temporária (fallback local).
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasFixedSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "NEVI: secrets de assinatura ausentes; release assinado " +
+                        "com chave DEBUG temporária (conflita ao instalar por cima)."
+                )
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
