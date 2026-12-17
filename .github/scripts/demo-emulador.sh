@@ -175,7 +175,23 @@ tap_tag nevi_menu || FALHAS=$((FALHAS + 1))
 adb exec-out screencap -p > demo-screenshots/navegacao/02-menu-lateral.png
 tap_tag nevi_open_settings || FALHAS=$((FALHAS + 1))
 sleep 2
-adb exec-out screencap -p > demo-screenshots/navegacao/03-configuracoes.png
+# Configurações usa FLAG_SECURE real (proteção das chaves): o
+# screencap retorna 0 bytes por design — isso NÃO é falha da
+# navegação e a flag não é desativada aqui. A prova de que a tela
+# abriu é a hierarquia de UI (tag nevi_settings_back presente);
+# a captura bloqueada fica registrada com nome explícito.
+adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+adb pull /sdcard/window_dump.xml demo-screenshots/navegacao/03-configuracoes-hierarquia.xml >/dev/null 2>&1 || true
+if grep -q "nevi_settings_back" demo-screenshots/navegacao/03-configuracoes-hierarquia.xml 2>/dev/null; then
+  echo "OK evidencia navegacao: configuracoes abertas (hierarquia confirma)"
+else
+  echo "FALHOU evidencia navegacao: configuracoes nao abriram (sem nevi_settings_back na hierarquia)"
+  FALHAS=$((FALHAS + 1))
+fi
+adb exec-out screencap -p > demo-screenshots/navegacao/03-configuracoes-flag-secure-bloqueio.png
+if [ ! -s demo-screenshots/navegacao/03-configuracoes-flag-secure-bloqueio.png ]; then
+  echo "OK evidencia navegacao: screencap das configuracoes bloqueado pelo FLAG_SECURE (0 bytes, esperado)"
+fi
 # Volta e grava a navegação sozinha (sem screencap simultâneo).
 adb shell input keyevent 4
 sleep 2
@@ -196,7 +212,9 @@ sleep 3
 wait $REC_PID || true
 adb pull /sdcard/nevi-navegacao.mp4 demo-screenshots/navegacao/ || true
 ls -la demo-screenshots/navegacao/
-for arq in 01-barra-orbe.png 02-menu-lateral.png 03-configuracoes.png nevi-navegacao.mp4; do
+# 03-configuracoes-flag-secure-bloqueio.png é intencionalmente
+# 0 bytes (FLAG_SECURE); a evidência exigida é a hierarquia.
+for arq in 01-barra-orbe.png 02-menu-lateral.png 03-configuracoes-hierarquia.xml nevi-navegacao.mp4; do
   if [ ! -s "demo-screenshots/navegacao/$arq" ]; then
     echo "FALHOU evidencia navegacao: $arq ausente/vazio"
     FALHAS=$((FALHAS + 1))
