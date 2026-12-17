@@ -148,9 +148,21 @@ mkdir -p demo-screenshots/navegacao
 tap_tag() {
   adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
   adb pull /sdcard/window_dump.xml /tmp/window_dump.xml >/dev/null 2>&1 || true
-  bounds=$(grep -o "resource-id=\"$1\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" /tmp/window_dump.xml | head -1 | grep -o "bounds=\"[^\"]*\"" | tr -cd '0-9,[]')
-  if [ -z "$bounds" ]; then echo "tap_tag $1: nao encontrado"; return 1; fi
-  xy=$(echo "$bounds" | sed 's/\[//g; s/\]/ /g; s/,/ /g' | awk '{printf "%d %d", ($1+$3)/2, ($2+$4)/2}')
+  xy=$(python3 - "$1" <<'PYEOF'
+import re,sys
+tag=sys.argv[1]
+try: xml=open('/tmp/window_dump.xml').read()
+except Exception: sys.exit(0)
+for node in re.findall(r'<node[^>]*>',xml):
+    rid=re.search(r'resource-id="([^"]*)"',node)
+    b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',node)
+    if rid and b and rid.group(1).endswith(tag):
+        x1,y1,x2,y2=map(int,b.groups())
+        if x2>x1 and y2>y1:
+            print((x1+x2)//2,(y1+y2)//2); break
+PYEOF
+)
+  if [ -z "$xy" ]; then echo "tap_tag $1: nao encontrado"; return 1; fi
   echo "tap_tag $1 -> $xy"
   adb shell input tap $xy
   sleep 2
