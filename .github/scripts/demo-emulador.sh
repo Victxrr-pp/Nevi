@@ -138,28 +138,122 @@ fi
 
 # Protótipo mascote dinâmica (debug, isolado): expressões + vídeo +
 # comparação com a imagem atual, para aprovação visual.
+# Robustez (Demo #50): o adb perdeu o emulador nesta seção
+# ("device 'emulator-5554' not found", screenshots 0 bytes, sem
+# stack trace) — flake de infra/screenrecord não pode derrubar a
+# evidência nem passar despercebido. Espera/reconecta o dispositivo,
+# retenta abertura/captura/vídeo e valida bytes > 0 de cada arquivo;
+# só conta falha se, após os retries, a evidência não existir.
 echo "== PROTOTIPO MASCOTE DINAMICA =="
 mkdir -p demo-screenshots/prototipo
-adb shell am start -n com.nevi.app/.MascotPrototypeActivity
-sleep 4
-adb shell screenrecord --time-limit 16 /sdcard/nevi-prototipo-mascote.mp4 &
-REC2_PID=$!
-sleep 1
-adb exec-out screencap -p > demo-screenshots/prototipo/01-ociosa.png
-sleep 3
-adb exec-out screencap -p > demo-screenshots/prototipo/02-piscando.png
-sleep 3
-adb exec-out screencap -p > demo-screenshots/prototipo/03-pensando.png
-sleep 3
-adb exec-out screencap -p > demo-screenshots/prototipo/04-respondendo.png
-sleep 3
-adb exec-out screencap -p > demo-screenshots/prototipo/05-concluida.png
-wait $REC2_PID
-adb pull /sdcard/nevi-prototipo-mascote.mp4 demo-screenshots/prototipo/ || true
+
+espera_dispositivo() {
+  # Aguarda adb enxergar o emulador e o boot concluir (até ~90s).
+  # Se o servidor adb perdeu o device, reinicia o servidor 1x.
+  local tentativa=0
+  while [ "$tentativa" -lt 30 ]; do
+    if [ "$(adb get-state 2>/dev/null)" = "device" ] && \
+       [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+      return 0
+    fi
+    tentativa=$((tentativa + 1))
+    if [ "$tentativa" -eq 10 ]; then
+      echo "prototipo: adb sem dispositivo, reiniciando servidor adb..."
+      adb kill-server >/dev/null 2>&1
+      adb start-server >/dev/null 2>&1
+    fi
+    sleep 3
+  done
+  echo "prototipo: ERRO dispositivo adb nao voltou (estado: $(adb get-state 2>&1))"
+  adb devices || true
+  return 1
+}
+
+captura_prototipo() {
+  # $1 = arquivo destino. Retenta até 3x; exige PNG nao-vazio.
+  local destino="$1" tentativa=1
+  while [ "$tentativa" -le 3 ]; do
+    espera_dispositivo || return 1
+    adb exec-out screencap -p > "$destino" 2>/dev/null
+    if [ -s "$destino" ]; then
+      echo "prototipo: captura ok $destino ($(wc -c < "$destino") bytes, tentativa $tentativa)"
+      return 0
+    fi
+    echo "prototipo: captura vazia $destino (tentativa $tentativa/3), retentando..."
+    sleep 2
+    tentativa=$((tentativa + 1))
+  done
+  echo "prototipo: ERRO captura falhou apos retries: $destino"
+  return 1
+}
+
+abre_prototipo() {
+  local tentativa=1
+  while [ "$tentativa" -le 3 ]; do
+    espera_dispositivo || return 1
+    adb shell am start -n com.nevi.app/.MascotPrototypeActivity
+    sleep 4
+    if adb shell pidof com.nevi.app >/dev/null 2>&1; then
+      echo "prototipo: MascotPrototypeActivity aberta (tentativa $tentativa)"
+      return 0
+    fi
+    echo "prototipo: app nao respondeu apos start (tentativa $tentativa/3), retentando..."
+    sleep 2
+    tentativa=$((tentativa + 1))
+  done
+  echo "prototipo: ERRO nao abriu MascotPrototypeActivity apos retries"
+  adb shell dumpsys activity activities 2>/dev/null | grep -A2 -i "mResumedActivity" || true
+  return 1
+}
+
+grava_prototipo() {
+  # Grava 16s capturando as expressões; retenta a gravação 1x se o
+  # vídeo vier ausente/vazio (screenrecord e' a parte fragil).
+  local tentativa=1
+  while [ "$tentativa" -le 2 ]; do
+    abre_prototipo || return 1
+    adb shell rm -f /sdcard/nevi-prototipo-mascote.mp4
+    adb shell screenrecord --time-limit 16 /sdcard/nevi-prototipo-mascote.mp4 &
+    REC2_PID=$!
+    sleep 1
+    captura_prototipo demo-screenshots/prototipo/01-ociosa.png || PROTO_OK=0
+    sleep 3
+    captura_prototipo demo-screenshots/prototipo/02-piscando.png || PROTO_OK=0
+    sleep 3
+    captura_prototipo demo-screenshots/prototipo/03-pensando.png || PROTO_OK=0
+    sleep 3
+    captura_prototipo demo-screenshots/prototipo/04-respondendo.png || PROTO_OK=0
+    sleep 3
+    captura_prototipo demo-screenshots/prototipo/05-concluida.png || PROTO_OK=0
+    wait $REC2_PID
+    espera_dispositivo || return 1
+    adb pull /sdcard/nevi-prototipo-mascote.mp4 demo-screenshots/prototipo/ || true
+    if [ -s demo-screenshots/prototipo/nevi-prototipo-mascote.mp4 ]; then
+      echo "prototipo: video ok ($(wc -c < demo-screenshots/prototipo/nevi-prototipo-mascote.mp4) bytes, tentativa $tentativa)"
+      return 0
+    fi
+    echo "prototipo: video ausente/vazio (tentativa $tentativa/2), retentando gravacao..."
+    sleep 2
+    tentativa=$((tentativa + 1))
+  done
+  echo "prototipo: ERRO video nao gerado apos retries"
+  return 1
+}
+
+PROTO_OK=1
+grava_prototipo || PROTO_OK=0
 ls -la demo-screenshots/prototipo/
-if [ ! -s demo-screenshots/prototipo/nevi-prototipo-mascote.mp4 ]; then
-  echo "FALHOU prototipo: video ausente"
+for arq in 01-ociosa.png 02-piscando.png 03-pensando.png 04-respondendo.png 05-concluida.png nevi-prototipo-mascote.mp4; do
+  if [ ! -s "demo-screenshots/prototipo/$arq" ]; then
+    echo "FALHOU prototipo: evidencia ausente/vazia: $arq"
+    PROTO_OK=0
+  fi
+done
+if [ "$PROTO_OK" -ne 1 ]; then
+  echo "FALHOU prototipo: evidencia incompleta apos retries (ver logs acima)"
   FALHAS=$((FALHAS + 1))
+else
+  echo "PASSOU prototipo: 5 screenshots + video gerados e validados (>0 bytes)"
 fi
 
 ls -la demo-screenshots/ resultados/
