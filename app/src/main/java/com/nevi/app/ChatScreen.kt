@@ -1,5 +1,6 @@
 package com.nevi.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -81,6 +82,12 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    // Voltar fecha o menu/configurações em vez de sair do app
+    // (sem isso o pressBack encerrava a Activity, Demo #61).
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+    BackHandler(enabled = showSettings) { showSettings = false }
     val listState = rememberLazyListState()
 
     // Rolagem automática para a última mensagem (estabilização P0).
