@@ -640,9 +640,14 @@ abstract class DemoBase {
         shot("01-abertura-tela-principal")
         step("drawer-nova-conversa")
         clickTag("nevi_menu", desc = "Menu", scroll = false)
-        assertTrue(waitTag("nevi_new_chat", 10_000))
+        assertTrue(waitTag("nevi_search_field", 10_000))
+        // Sem duplicação: o menu não tem botão "Nova conversa"
+        // (fica só o + da barra-orbe, nevi_new_chat_top).
+        assertTrue("botao duplicado no menu", findByTag("nevi_new_chat") == null)
         shot("02-drawer-conversas")
-        clickTag("nevi_new_chat", text = "Nova conversa", scroll = false)
+        device.pressBack()
+        assertTrue(waitTag("nevi_new_chat_top", 10_000))
+        clickTag("nevi_new_chat_top", desc = "Nova conversa", scroll = false)
         Thread.sleep(900)
         shot("03-nova-conversa")
         step("envio-sem-chave")

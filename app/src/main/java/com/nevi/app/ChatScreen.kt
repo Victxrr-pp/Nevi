@@ -155,28 +155,6 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(UserBubbleGradient)
-                            .clickable {
-                                viewModel.createNewChat()
-                                scope.launch { drawerState.close() }
-                            }
-                            .testTag("nevi_new_chat"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, tint = NeviDarkBackground, modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Nova conversa", color = NeviDarkBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
                     OutlinedTextField(
                         value = viewModel.searchQuery.value,
                         onValueChange = { viewModel.searchConversations(it) },
@@ -301,7 +279,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 // Status dinâmico: reflete o estado real do ViewModel
                 // (isLoading/streamingText/justCompleted), sem frases
                 // aleatórias. Ver NeviStatus.kt. Barra-orbe, mascote
-                // animada e cartão de status leem o MESMO estado.
+                // animada leem o MESMO estado.
                 val status = neviStatus(
                     isLoading = isLoading,
                     streamingText = viewModel.streamingText.value,
@@ -380,35 +358,6 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                         viewModel.clearJustCompleted()
                     }
                 }
-                // Cartão de status igual ao do Muse: mostra o que a Nevi está fazendo
-                Row(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(neviSurface().copy(alpha = 0.92f))
-                        .border(1.dp, neviBorder().copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "✨", fontSize = 14.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AnimatedContent(
-                        targetState = status,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(300)) togetherWith
-                                fadeOut(animationSpec = tween(300))
-                        },
-                        label = "nevi_status"
-                    ) { current ->
-                        Text(
-                            text = current.message,
-                            color = neviTextSecondary(),
-                            fontSize = 14.sp,
-                            modifier = Modifier.testTag("nevi_status_text")
-                        )
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Erro separado das mensagens: banner diferenciado, nunca salvo
