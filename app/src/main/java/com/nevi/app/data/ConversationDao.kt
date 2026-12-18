@@ -14,8 +14,27 @@ interface ConversationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConversation(conversation: ConversationEntity): Long
 
-    @Query("UPDATE conversations SET title = :newTitle WHERE id = :chatId")
+    /** Renomeação manual: marca a flag que protege contra a geração automática. */
+    @Query(
+        "UPDATE conversations SET title = :newTitle, titleManuallyRenamed = 1 " +
+            "WHERE id = :chatId"
+    )
     suspend fun updateTitle(chatId: Long, newTitle: String)
+
+    /**
+     * Título automático: UPDATE condicional atômico — só grava se o
+     * título ainda for o provisório e nunca tiver sido renomeado
+     * manualmente. Retorna linhas afetadas (0 = protegido/sem efeito).
+     */
+    @Query(
+        "UPDATE conversations SET title = :newTitle WHERE id = :chatId " +
+            "AND titleManuallyRenamed = 0 AND title = :provisionalTitle"
+    )
+    suspend fun updateTitleIfAutomatic(
+        chatId: Long,
+        newTitle: String,
+        provisionalTitle: String
+    ): Int
 
     /** Apaga a conversa; as mensagens vão junto (FK CASCADE). */
     @Query("DELETE FROM conversations WHERE id = :chatId")

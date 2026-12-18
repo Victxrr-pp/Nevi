@@ -115,7 +115,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun createChatWithGreeting(): Long {
-        val newChatId = convDao.insertConversation(ConversationEntity(title = "Novo Chat"))
+        val newChatId = convDao.insertConversation(ConversationEntity(title = NeviConfig.DEFAULT_CHAT_TITLE))
         msgDao.insertMessage(
             MessageEntity(
                 conversationId = newChatId,
@@ -428,7 +428,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // P1/P17: título no provedor que respondeu, com a chave DELE.
                 val titleKey = keys[usedProvider]
                 if (!titleKey.isNullOrBlank()) {
-                    generateChatTitle(chatId, userText, titleKey, usedProvider)
+                    generateChatTitle(chatId, userText, reply, titleKey, usedProvider)
                 }
             }
         } else if (!partialReply.isNullOrBlank()) {
@@ -453,18 +453,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun generateChatTitle(
         chatId: Long,
         firstMessage: String,
+        assistantReply: String,
         apiKey: String,
         provider: ProviderId
     ) {
         viewModelScope.launch {
             try {
                 val model = ProviderManager.getSelectedModel(getApplication(), provider)
-                val request = ChatContext.buildTitleRequest(firstMessage, provider, model)
+                val request = ChatContext.buildTitleRequest(firstMessage, provider, model, assistantReply)
                 val response = ProviderClient.chat(provider, apiKey, request)
                 val title = ChatContext.extractReply(response)
                     ?.lineSequence()?.firstOrNull()?.trim()?.take(60)
                 if (!title.isNullOrBlank()) {
-                    convDao.updateTitle(chatId, title)
+                    // Condicional: nunca sobrescreve renomeação manual
+                    // nem título já definido (conversas antigas intactas).
+                    convDao.updateTitleIfAutomatic(
+                        chatId, title, NeviConfig.DEFAULT_CHAT_TITLE
+                    )
                 }
             } catch (_: Exception) {
                 // Se falhar, mantém "Novo Chat".

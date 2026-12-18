@@ -105,3 +105,17 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         )
     }
 }
+
+/**
+ * Migração 4 -> 5: flag `titleManuallyRenamed` em `conversations`.
+ * Aditiva, DEFAULT 0: títulos existentes ficam intactos e nenhuma
+ * linha é apagada ou regenerada.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `conversations` ADD COLUMN " +
+                "`titleManuallyRenamed` INTEGER NOT NULL DEFAULT 0"
+        )
+    }
+}

@@ -100,4 +100,42 @@ class ChatContextTest {
         val ctx = ChatContext.buildContext(history)
         assertEquals(1, ctx.count { it.content == "qual é o clima?" })
     }
+
+    @Test
+    fun `titulo pede idioma predominante do usuario sem fallback ingles`() {
+        val req = ChatContext.buildTitleRequest(
+            "quero ideias novas para melhorar a Nevi hoje",
+            ProviderId.GROQ, "m"
+        )
+        val system = req.messages.first().content
+        assertTrue(system.contains("idioma predominante das mensagens do USUÁRIO"))
+        assertTrue(system.contains("Ideias para a Nevi"))
+        assertTrue(system.contains("Ideas for Nevi"))
+        assertTrue(system.contains("Идеи для Nevi"))
+        assertTrue(system.contains("sem forçar inglês como padrão"))
+        // Mensagem longa o bastante: nenhum contexto auxiliar (custo).
+        assertEquals(2, req.messages.size)
+    }
+
+    @Test
+    fun `titulo trunca mensagem longa e so usa resposta se curta`() {
+        val longa = ChatContext.buildTitleRequest(
+            "palavra ".repeat(200), ProviderId.GROQ, "m",
+            assistantReply = "resposta longa da Nevi"
+        )
+        assertTrue(
+            longa.messages[1].content.length <= ChatContext.TITLE_USER_CHAR_CAP
+        )
+        assertEquals(2, longa.messages.size)
+
+        val curta = ChatContext.buildTitleRequest(
+            "hahah", ProviderId.GROQ, "m",
+            assistantReply = "kkkk que foi isso, me conta mais"
+        )
+        assertEquals(3, curta.messages.size)
+        assertEquals("assistant", curta.messages[2].role)
+        assertTrue(
+            curta.messages[2].content.length <= ChatContext.TITLE_REPLY_CHAR_CAP
+        )
+    }
 }

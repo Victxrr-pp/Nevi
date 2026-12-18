@@ -65,22 +65,61 @@ object ChatContext {
         )
     }
 
-    fun buildTitleRequest(firstMessage: String, provider: ProviderId, model: String): ChatRequest {
+    /**
+     * Título automático no idioma predominante do USUÁRIO.
+     *
+     * Custo contido: continua UMA chamada por conversa, a mensagem do
+     * usuário vai truncada ([TITLE_USER_CHAR_CAP]) e o trecho da
+     * resposta da Nevi ([TITLE_REPLY_CHAR_CAP]) só entra quando a
+     * mensagem é curta demais para identificar idioma/assunto — como
+     * pista auxiliar, nunca como fonte prioritária. Sem confiança no
+     * idioma, o prompt manda NÃO cair para inglês por padrão.
+     */
+    fun buildTitleRequest(
+        firstMessage: String,
+        provider: ProviderId,
+        model: String,
+        assistantReply: String? = null
+    ): ChatRequest {
         val prompt = Message(
             "system",
-            "Gere um título curto (máximo 4 palavras) para esta conversa baseada na mensagem do usuário. Responda APENAS com o título, sem aspas, sem pontos finais."
+            "Gere um título curto (máximo 4 palavras) para esta conversa. " +
+                "Identifique o idioma predominante das mensagens do USUÁRIO e gere o título " +
+                "diretamente nesse idioma, de forma natural (não traduza literalmente). " +
+                "Exemplos: conversa em português -> Ideias para a Nevi; " +
+                "em inglês -> Ideas for Nevi; em russo -> Идеи для Nevi. " +
+                "Em conversa multilíngue, priorize o idioma predominante do usuário. " +
+                "Se houver um trecho de resposta do assistente, use-o só como pista auxiliar " +
+                "de contexto; o idioma do usuário prevalece. " +
+                "Se o idioma não puder ser identificado com segurança, use um título neutro " +
+                "e curto sem forçar inglês como padrão. " +
+                "Responda APENAS com o título, sem aspas, sem pontos finais."
         )
+        val userText = firstMessage.trim().take(TITLE_USER_CHAR_CAP)
+        val needsAuxiliaryContext = userText.split(Regex("\\s+"))
+            .count { it.any(Char::isLetter) } < 3
+        val auxiliary = assistantReply?.trim()?.take(TITLE_REPLY_CHAR_CAP)
+            ?.takeIf { needsAuxiliaryContext && it.isNotBlank() }
+        val messages = buildList {
+            add(prompt)
+            add(Message("user", userText))
+            if (auxiliary != null) add(Message("assistant", auxiliary))
+        }
         val useCompletion = provider.maxTokensField == "max_completion_tokens"
         // Teto folgado: modelos de raciocínio gastam tokens pensando.
         val cap = 256
         return ChatRequest(
             model = model,
-            messages = listOf(prompt, Message("user", firstMessage)),
+            messages = messages,
             max_tokens = if (useCompletion) null else cap,
             max_completion_tokens = if (useCompletion) cap else null,
             reasoning_effort = provider.reasoningEffort
         )
     }
+
+    /** Tetos de caracteres do pedido de título (custo de tokens). */
+    const val TITLE_USER_CHAR_CAP = 500
+    const val TITLE_REPLY_CHAR_CAP = 200
 
     /** Validação da resposta antes de gravar (P8). */
     fun extractReply(response: ChatResponse): String? =

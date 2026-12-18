@@ -7,5 +7,7 @@ import androidx.room.PrimaryKey
 data class ConversationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    /** Título definido manualmente: geração automática nunca sobrescreve. */
+    val titleManuallyRenamed: Boolean = false
 )

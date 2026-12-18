@@ -32,6 +32,9 @@ object NeviConfig {
     /** Prazo total de um envio somando tentativas, em segundos. */
     const val SEND_DEADLINE_SECONDS = 90L
 
+    /** Título provisório de conversa nova; a geração automática só o substitui. */
+    const val DEFAULT_CHAT_TITLE = "Novo Chat"
+
     /** Saudação persistida uma única vez por conversa; NUNCA vai para nenhum provedor. */
     const val GREETING_TEXT =
         "Oi, eu sou a Nevi! Que bom te ver por aqui. Me conta: o que você quer conversar, resolver ou inventar hoje?"
