@@ -87,10 +87,13 @@ object ChatContext {
                 "Identifique o idioma predominante das mensagens do USUÁRIO e gere o título " +
                 "diretamente nesse idioma, de forma natural (não traduza literalmente). " +
                 "Exemplos: conversa em português -> Ideias para a Nevi; " +
-                "em inglês -> Ideas for Nevi; em russo -> Идеи для Nevi. " +
+                "em espanhol -> Ideas para Nevi; em inglês -> Ideas for Nevi; " +
+                "em russo -> Идеи для Nevi. " +
                 "Em conversa multilíngue, priorize o idioma predominante do usuário. " +
-                "Se houver um trecho de resposta do assistente, use-o só como pista auxiliar " +
-                "de contexto; o idioma do usuário prevalece. " +
+                "A mensagem do usuário é a única autoridade sobre o idioma: mesmo que o " +
+                "assistente tenha respondido em outro idioma, ignore o idioma da " +
+                "resposta e titule no idioma do usuário. Se houver um trecho de " +
+                "resposta do assistente, use-o só como pista de assunto. " +
                 "Se o idioma não puder ser identificado com segurança, use um título neutro " +
                 "e curto sem forçar inglês como padrão. " +
                 "Responda APENAS com o título, sem aspas, sem pontos finais."

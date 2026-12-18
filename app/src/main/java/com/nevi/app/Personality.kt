@@ -25,21 +25,21 @@ enum class HumorIntensity(val id: String, val label: String) {
 }
 
 enum class ResponseLanguage(val id: String, val label: String) {
-    PORTUGUES("pt", "Português"),
     AUTOMATICO("auto", "Automático"),
+    PORTUGUES("pt", "Português"),
     INGLES("en", "English"),
     ESPANHOL("es", "Español"),
     RUSSO("ru", "Русский");
 
     companion object {
         fun fromId(id: String?): ResponseLanguage =
-            values().find { it.id == id } ?: PORTUGUES
+            values().find { it.id == id } ?: AUTOMATICO
     }
 }
 
 data class PersonalitySettings(
     val humor: HumorIntensity = HumorIntensity.LEVE,
-    val language: ResponseLanguage = ResponseLanguage.PORTUGUES
+    val language: ResponseLanguage = ResponseLanguage.AUTOMATICO
 )
 
 object PersonalityPrompt {
@@ -88,16 +88,49 @@ Humor é tempero, não obrigação: use bom senso e timing, sem forçar piadas, 
     }
 }
 
+/**
+ * Migração única do padrão de idioma (2026-12-18): antes o padrão era
+ * Português forçado ("Fale em português."), o que fazia a Nevi responder
+ * em português mesmo com o usuário falando espanhol/inglês/russo — e o
+ * título da conversa herdava esse português. O padrão agora é Automático
+ * (responder no idioma do usuário).
+ *
+ * Limitação declarada: nas versões antigas, tocar em qualquer chip de
+ * humor gravava também o idioma vigente, então um "pt" gravado não
+ * distingue escolha explícita de padrão herdado. Por isso, na migração
+ * única, "pt" (ou ausência) vira Automático; quem tinha escolhido
+ * Português de propósito pode reselecioná-lo — a partir daí a escolha
+ * é marcada como migrada/explícita e nunca mais é alterada. Outros
+ * idiomas gravados (en/es/ru/auto) são preservados como estão.
+ */
+internal fun resolveStoredLanguage(storedId: String?, migrated: Boolean): ResponseLanguage =
+    if (!migrated && (storedId == null || storedId == ResponseLanguage.PORTUGUES.id)) {
+        ResponseLanguage.AUTOMATICO
+    } else {
+        ResponseLanguage.fromId(storedId)
+    }
+
 object PersonalityManager {
     private const val PREFS = "nevi_prefs"
     private const val KEY_HUMOR = "personality_humor"
     private const val KEY_LANGUAGE = "personality_language"
+    private const val KEY_LANGUAGE_MIGRATED = "personality_language_auto_migrated"
 
     fun get(context: Context): PersonalitySettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val migrated = prefs.getBoolean(KEY_LANGUAGE_MIGRATED, false)
+        val language = resolveStoredLanguage(prefs.getString(KEY_LANGUAGE, null), migrated)
+        if (!migrated) {
+            // Grava o resultado da migração única para a escolha futura
+            // do usuário (inclusive Português) ser preservada.
+            prefs.edit()
+                .putString(KEY_LANGUAGE, language.id)
+                .putBoolean(KEY_LANGUAGE_MIGRATED, true)
+                .apply()
+        }
         return PersonalitySettings(
             humor = HumorIntensity.fromId(prefs.getString(KEY_HUMOR, null)),
-            language = ResponseLanguage.fromId(prefs.getString(KEY_LANGUAGE, null))
+            language = language
         )
     }
 
@@ -106,6 +139,7 @@ object PersonalityManager {
             .edit()
             .putString(KEY_HUMOR, settings.humor.id)
             .putString(KEY_LANGUAGE, settings.language.id)
+            .putBoolean(KEY_LANGUAGE_MIGRATED, true)
             .apply()
     }
 }

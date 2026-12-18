@@ -110,7 +110,10 @@ class ChatContextTest {
         val system = req.messages.first().content
         assertTrue(system.contains("idioma predominante das mensagens do USUÁRIO"))
         assertTrue(system.contains("Ideias para a Nevi"))
+        assertTrue(system.contains("Ideas para Nevi"))
         assertTrue(system.contains("Ideas for Nevi"))
+        assertTrue(system.contains("única autoridade sobre o idioma"))
+        assertTrue(system.contains("ignore o idioma da"))
         assertTrue(system.contains("Идеи для Nevi"))
         assertTrue(system.contains("sem forçar inglês como padrão"))
         // Mensagem longa o bastante: nenhum contexto auxiliar (custo).

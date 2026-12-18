@@ -50,10 +50,11 @@ class PersonalityTest {
     @Test
     fun `padrao e leve como teto e prompt vai primeiro na requisicao`() {
         assertEquals(HumorIntensity.LEVE, PersonalitySettings().humor)
+        assertEquals(ResponseLanguage.AUTOMATICO, PersonalitySettings().language)
         val prompt = PersonalityPrompt.systemPrompt(PersonalitySettings())
         assertTrue(prompt.contains("Limite de humor: leve"))
         assertTrue(prompt.contains("sem começar nesse tom"))
-        assertTrue(prompt.contains("Fale em português."))
+        assertTrue(prompt.contains("mesmo idioma da última mensagem do usuário"))
         val request = ChatContext.buildRequest(
             listOf(Message("user", "oi")), ProviderId.GROQ, "openai/gpt-oss-20b",
             PersonalitySettings()
@@ -109,7 +110,8 @@ class PersonalityTest {
     fun `ids desconhecidos caem no padrao leve`() {
         assertEquals(HumorIntensity.LEVE, HumorIntensity.fromId("lixo"))
         assertEquals(HumorIntensity.LEVE, HumorIntensity.fromId(null))
-        assertEquals(ResponseLanguage.PORTUGUES, ResponseLanguage.fromId("xx"))
+        assertEquals(ResponseLanguage.AUTOMATICO, ResponseLanguage.fromId("xx"))
+        assertEquals(ResponseLanguage.AUTOMATICO, ResponseLanguage.fromId(null))
         assertEquals(HumorIntensity.ALTO, HumorIntensity.fromId("alto"))
         assertEquals(HumorIntensity.PADRAO, HumorIntensity.fromId("padrao"))
     }
@@ -127,5 +129,18 @@ class PersonalityTest {
         assertTrue(NeviConfig.GREETING_TEXT.contains("sou a Nevi"))
         assertTrue(NeviConfig.GREETING_TEXT.contains("Que bom te ver"))
         assertFalse(NeviConfig.GREETING_TEXT.contains("!!!"))
+    }
+
+    @Test
+    fun `migracao unica portugues herdado vira automatico e escolha explicita fica`() {
+        // Nunca escolheu / padrão antigo gravado: Automático.
+        assertEquals(ResponseLanguage.AUTOMATICO, resolveStoredLanguage(null, migrated = false))
+        assertEquals(ResponseLanguage.AUTOMATICO, resolveStoredLanguage("pt", migrated = false))
+        // Outros idiomas gravados são preservados na migração.
+        assertEquals(ResponseLanguage.ESPANHOL, resolveStoredLanguage("es", migrated = false))
+        assertEquals(ResponseLanguage.RUSSO, resolveStoredLanguage("ru", migrated = false))
+        assertEquals(ResponseLanguage.AUTOMATICO, resolveStoredLanguage("auto", migrated = false))
+        // Depois de migrado, Português explícito é preservado.
+        assertEquals(ResponseLanguage.PORTUGUES, resolveStoredLanguage("pt", migrated = true))
     }
 }
