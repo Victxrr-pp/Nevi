@@ -87,6 +87,11 @@ fi
 # nenhum provedor real, nenhuma chave real) — Etapa A.1.
 run_classe DemoStreamingSimuladoTest "streaming-simulado"
 
+# Proteção do título manual contra a geração automática: DAO contra
+# banco Room real in-memory (4 casos: normal grava; manual, manual
+# provisório e conversa antiga não são sobrescritos).
+run_classe ConversationDaoTitleTest "dao-titulo-manual"
+
 adb shell am instrument -w -e class com.nevi.app.VaultInstrumentedTest com.nevi.app.test/androidx.test.runner.AndroidJUnitRunner | tee cofre-instrumentacao.txt
 grep -q "^OK (" cofre-instrumentacao.txt || FALHAS=$((FALHAS + 1))
 
