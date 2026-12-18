@@ -139,7 +139,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                     Column(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars))
+                            .imePadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                     Row(
@@ -272,7 +273,7 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(neviBackground())
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -567,7 +568,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp, top = 8.dp)
+                        .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                        .padding(bottom = 12.dp, top = 8.dp)
                         .shadow(8.dp, RoundedCornerShape(28.dp), spotColor = NeviNeonGreen.copy(alpha = 0.35f))
                         .background(neviSurface().copy(alpha = 0.92f), RoundedCornerShape(28.dp))
                         .border(1.dp, neviBorder().copy(alpha = 0.6f), RoundedCornerShape(28.dp))
@@ -587,7 +589,8 @@ fun ChatScreen(viewModel: ChatViewModel = viewModel()) {
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent
                         ),
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(24.dp),
+                        maxLines = 5
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     val hasText = inputText.isNotBlank()

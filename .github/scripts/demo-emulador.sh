@@ -266,6 +266,19 @@ fi
 # Volta e grava a navegação sozinha (sem screencap simultâneo).
 adb shell input keyevent 4
 espera_tag nevi_menu 15 || true
+# Evidência teclado: campo colado acima do IME, sem vão vazio.
+tap_tag nevi_message_field || true
+sleep 2
+adb shell input text "linha1" || true
+adb shell input keyevent 66 || true
+adb shell input text "linha2" || true
+sleep 1
+captura_real demo-screenshots/navegacao/04-teclado-aberto.png nevi_message_field || FALHAS=$((FALHAS + 1))
+adb shell input swipe 700 900 700 1400 300 || true
+sleep 1
+adb shell input keyevent 4
+sleep 1
+captura_real demo-screenshots/navegacao/05-teclado-fechado.png nevi_menu || FALHAS=$((FALHAS + 1))
 adb shell rm -f /sdcard/nevi-navegacao.mp4
 adb shell screenrecord --time-limit 24 /sdcard/nevi-navegacao.mp4 &
 REC_PID=$!
@@ -285,7 +298,7 @@ adb pull /sdcard/nevi-navegacao.mp4 demo-screenshots/navegacao/ || true
 ls -la demo-screenshots/navegacao/
 # 03-configuracoes-flag-secure-bloqueio.png é intencionalmente
 # 0 bytes (FLAG_SECURE); a evidência exigida é a hierarquia.
-for arq in 01-barra-orbe.png 02-menu-lateral.png 03-configuracoes-hierarquia.xml nevi-navegacao.mp4; do
+for arq in 01-barra-orbe.png 02-menu-lateral.png 03-configuracoes-hierarquia.xml 04-teclado-aberto.png 05-teclado-fechado.png nevi-navegacao.mp4; do
   if [ ! -s "demo-screenshots/navegacao/$arq" ]; then
     echo "FALHOU evidencia navegacao: $arq ausente/vazio"
     FALHAS=$((FALHAS + 1))
